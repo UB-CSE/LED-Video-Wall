@@ -116,6 +116,7 @@ export interface VideoWallContextValue {
     createImageElement: (filepath: string) => Promise<void>;
     createTextElement: (content: string, fontPath: string, fontSize: number, color: RGB) => Promise<void>;
     createVideoElement: (filepath: string, framerate: number) => Promise<void>;
+    createRTMPElement: (streamName: string, framerate: number) => Promise<void>;
     matrices: MatrixPos[];
     canvasSize: Size;
 }
@@ -718,6 +719,16 @@ export function VideoWallProvider({children}: { children: ReactNode }) {
         await createElement("video-new", [trimmedPath, String(framerate)]);
     }, [createElement]);
 
+    const createRTMPElement = useCallback(async (streamName: string, framerate: number) => {
+        const trimmedName = streamName.trim();
+        if (!trimmedName) throw new Error("Enter a stream name before creating the element.");
+        // The server parses the framerate as an integer.
+        if (!Number.isInteger(framerate) || framerate <= 0) {
+            throw new Error("Framerate must be a whole number greater than zero.");
+        }
+        await createElement("rtmp-new", [trimmedName, String(framerate)]);
+    }, [createElement]);
+
     const transformCanvasElement = useCallback(async (
         id: string,
         location: Location,
@@ -830,6 +841,7 @@ export function VideoWallProvider({children}: { children: ReactNode }) {
         createImageElement,
         createTextElement,
         createVideoElement,
+        createRTMPElement,
         matrices,
         canvasSize,
     }), [
@@ -861,6 +873,7 @@ export function VideoWallProvider({children}: { children: ReactNode }) {
         createImageElement,
         createTextElement,
         createVideoElement,
+        createRTMPElement,
         matrices,
         canvasSize,
     ]);

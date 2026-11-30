@@ -779,6 +779,13 @@ TEST_F(Commands, RTMPNew) {
 
   ASSERT_THAT(element->getStreamName(), StrEq(streamName));
   ASSERT_THAT(element->getFrameRate(), Eq(30));
+
+  // New streams get an initial size, so clients can display them.
+  ASSERT_THAT(element->getSize().empty(), IsFalse());
+  ASSERT_THAT(responseJSON["element"]["size"]["width"].get<int>(),
+              Eq(element->getSize().width));
+  ASSERT_THAT(responseJSON["element"]["size"]["height"].get<int>(),
+              Eq(element->getSize().height));
 }
 
 TEST_F(Commands, RTMPSetStreamName) {

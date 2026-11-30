@@ -132,6 +132,8 @@ Assigns the framerate of a carousel element.
 2. __framerate__: The stream framerate in Hz
 
 Create a new RTMP Stream element with the given properties.
+
+The new element is given a square initial size, half the size of the canvas's smaller side.
 ### rtmp-set-framerate \<id\> \<framerate\>
 ##### Arguments:
 1. __id__: The ID of the element to edit
