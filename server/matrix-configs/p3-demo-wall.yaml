@@ -13,7 +13,7 @@ settings:
   rtmp-port: 1936
 
   brightness-percent: 100
-  image-encoding: rgb18
+  image-encoding: yuv420
 
 matrix-specs:
   "p3:64x64":
@@ -149,7 +149,7 @@ matrices:
   
 clients:
   # ROW 1
-  AA-AA-AA-AA-AA-AA:
+  D8-85-AC-94-8A-C0:
     matrix-connections:
       - pin: -1
         matrices: [mat_p3_r1_1]
@@ -159,7 +159,7 @@ clients:
         matrices: [mat_p3_r1_3]
 
   # ROW 2
-  BB-BB-BB-BB-BB-BB:
+  28-37-2F-EC-E8-CC:
     matrix-connections:
       - pin: -1
         matrices: [mat_p3_r2_1]
@@ -189,7 +189,7 @@ clients:
         matrices: [mat_p3_r3_6]
 
   # ROW 4
-  CC-CC-CC-CC-CC-CC:
+  D8-85-AC-9A-9E-CC:
     matrix-connections:
       - pin: -1
         matrices: [mat_p3_r4_1]
@@ -205,7 +205,7 @@ clients:
         matrices: [mat_p3_r4_6]
 
   # ROW 5
-  DD-DD-DD-DD-DD-DD:
+  D8-85-AC-9A-9D-E0:
     matrix-connections:
       - pin: -1
         matrices: [mat_p3_r5_1]
@@ -219,7 +219,7 @@ clients:
         matrices: [mat_p3_r5_5]
 
   # ROW 6
-  EE-EE-EE-EE-EE-EE:
+  D8-85-AC-94-AB-FC:
     matrix-connections:
       - pin: -1
         matrices: [mat_p3_r6_1]
