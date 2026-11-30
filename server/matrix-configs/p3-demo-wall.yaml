@@ -23,43 +23,208 @@ matrix-specs:
       height: 64
 
 matrices:
-  mat_p3_1:
+  # ROW 1
+  mat_p3_r1_1:
     spec: "p3:64x64"
-    pos: [0, 0]
+    pos: [96,0]
     rot: up
-  mat_p3_2:
+  mat_p3_r1_2:
     spec: "p3:64x64"
-    pos: [64, 0]
+    pos: [160,0]
     rot: up
-  mat_p3_3:
+  mat_p3_r1_3:
     spec: "p3:64x64"
-    pos: [128, 0]
+    pos: [224,0]
     rot: up
-  mat_p3_4:
+
+  # ROW 2
+  mat_p3_r2_1:
     spec: "p3:64x64"
-    pos: [192, 0]
+    pos: [32,64]
     rot: up
-  mat_p3_5:
+  mat_p3_r2_2:
     spec: "p3:64x64"
-    pos: [256, 0]
+    pos: [96,64]
     rot: up
-  mat_p3_6:
+  mat_p3_r2_3:
     spec: "p3:64x64"
-    pos: [320, 0]
+    pos: [160,64]
+    rot: up
+  mat_p3_r2_4:
+    spec: "p3:64x64"
+    pos: [224,64]
+    rot: up
+  mat_p3_r2_5:
+    spec: "p3:64x64"
+    pos: [288,64]
+    rot: up
+
+  # ROW 3
+  mat_p3_r3_1:
+    spec: "p3:64x64"
+    pos: [0,128]
+    rot: up
+  mat_p3_r3_2:
+    spec: "p3:64x64"
+    pos: [64,128]
+    rot: up
+  mat_p3_r3_3:
+    spec: "p3:64x64"
+    pos: [128,128]
+    rot: up
+  mat_p3_r3_4:
+    spec: "p3:64x64"
+    pos: [192,128]
+    rot: up
+  mat_p3_r3_5:
+    spec: "p3:64x64"
+    pos: [256,128]
+    rot: up
+  mat_p3_r3_6:
+    spec: "p3:64x64"
+    pos: [320,128]
+    rot: up
+
+  # ROW 4
+  mat_p3_r4_1:
+    spec: "p3:64x64"
+    pos: [0,192]
+    rot: up
+  mat_p3_r4_2:
+    spec: "p3:64x64"
+    pos: [64,192]
+    rot: up
+  mat_p3_r4_3:
+    spec: "p3:64x64"
+    pos: [128,192]
+    rot: up
+  mat_p3_r4_4:
+    spec: "p3:64x64"
+    pos: [192,192]
+    rot: up
+  mat_p3_r4_5:
+    spec: "p3:64x64"
+    pos: [256,192]
+    rot: up
+  mat_p3_r4_6:
+    spec: "p3:64x64"
+    pos: [320,192]
+    rot: up
+
+  # ROW 5
+  mat_p3_r5_1:
+    spec: "p3:64x64"
+    pos: [32,256]
+    rot: up
+  mat_p3_r5_2:
+    spec: "p3:64x64"
+    pos: [96,256]
+    rot: up
+  mat_p3_r5_3:
+    spec: "p3:64x64"
+    pos: [160,256]
+    rot: up
+  mat_p3_r5_4:
+    spec: "p3:64x64"
+    pos: [224,256]
+    rot: up
+  mat_p3_r5_5:
+    spec: "p3:64x64"
+    pos: [288,256]
+    rot: up
+
+  # ROW 6
+  mat_p3_r6_1:
+    spec: "p3:64x64"
+    pos: [96,320]
+    rot: up
+  mat_p3_r6_2:
+    spec: "p3:64x64"
+    pos: [160,320]
+    rot: up
+  mat_p3_r6_3:
+    spec: "p3:64x64"
+    pos: [224,320]
     rot: up
   
 clients:
+  # ROW 1
+  AA-AA-AA-AA-AA-AA:
+    matrix-connections:
+      - pin: -1
+        matrices: [mat_p3_r1_1]
+      - pin: -2
+        matrices: [mat_p3_r1_2]
+      - pin: -3
+        matrices: [mat_p3_r1_3]
+
+  # ROW 2
+  BB-BB-BB-BB-BB-BB:
+    matrix-connections:
+      - pin: -1
+        matrices: [mat_p3_r2_1]
+      - pin: -2
+        matrices: [mat_p3_r2_2]
+      - pin: -3
+        matrices: [mat_p3_r2_3]
+      - pin: -4
+        matrices: [mat_p3_r2_4]
+      - pin: -5
+        matrices: [mat_p3_r2_5]
+
+  # ROW 3
   D8-85-AC-89-56-6C:
     matrix-connections:
       - pin: -1
-        matrices: [mat_p3_1]
+        matrices: [mat_p3_r3_1]
       - pin: -2
-        matrices: [mat_p3_2]
+        matrices: [mat_p3_r3_2]
       - pin: -3
-        matrices: [mat_p3_3]
+        matrices: [mat_p3_r3_3]
       - pin: -4
-        matrices: [mat_p3_4]
+        matrices: [mat_p3_r3_4]
       - pin: -5
-        matrices: [mat_p3_5]
+        matrices: [mat_p3_r3_5]
       - pin: -6
-        matrices: [mat_p3_6]
+        matrices: [mat_p3_r3_6]
+
+  # ROW 4
+  CC-CC-CC-CC-CC-CC:
+    matrix-connections:
+      - pin: -1
+        matrices: [mat_p3_r4_1]
+      - pin: -2
+        matrices: [mat_p3_r4_2]
+      - pin: -3
+        matrices: [mat_p3_r4_3]
+      - pin: -4
+        matrices: [mat_p3_r4_4]
+      - pin: -5
+        matrices: [mat_p3_r4_5]
+      - pin: -6
+        matrices: [mat_p3_r4_6]
+
+  # ROW 5
+  DD-DD-DD-DD-DD-DD:
+    matrix-connections:
+      - pin: -1
+        matrices: [mat_p3_r5_1]
+      - pin: -2
+        matrices: [mat_p3_r5_2]
+      - pin: -3
+        matrices: [mat_p3_r5_3]
+      - pin: -4
+        matrices: [mat_p3_r5_4]
+      - pin: -5
+        matrices: [mat_p3_r5_5]
+
+  # ROW 6
+  EE-EE-EE-EE-EE-EE:
+    matrix-connections:
+      - pin: -1
+        matrices: [mat_p3_r6_1]
+      - pin: -2
+        matrices: [mat_p3_r6_2]
+      - pin: -3
+        matrices: [mat_p3_r6_3]
+
