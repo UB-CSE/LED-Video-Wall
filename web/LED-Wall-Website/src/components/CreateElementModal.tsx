@@ -4,7 +4,7 @@ import {type RGB, useVideoWall} from "../context/VideoWallContext.tsx";
 import ResourceGalleryModal, {type ResourceKind, VideoThumbnail} from "./ResourceGalleryModal.tsx";
 import {resourceURL} from "../resources.ts";
 
-type ElementType = "image" | "video" | "text";
+type ElementType = "image" | "video" | "rtmp" | "text";
 
 interface CreateElementModalProps {
     open: boolean;
@@ -12,7 +12,7 @@ interface CreateElementModalProps {
 }
 
 const DEFAULT_COLOR: RGB = {r: 255, g: 255, b: 255};
-const DEFAULT_VIDEO_FRAMERATE = "30";
+const DEFAULT_FRAMERATE = "30";
 
 function parseFramerate(value: string): number | null {
     const framerate = Number(value);
@@ -20,7 +20,7 @@ function parseFramerate(value: string): number | null {
 }
 
 export default function CreateElementModal({open, onClose}: CreateElementModalProps) {
-    const {status, fontNames, createImageElement, createTextElement, createVideoElement} = useVideoWall();
+    const {status, fontNames, createImageElement, createTextElement, createVideoElement, createRTMPElement} = useVideoWall();
     const [elementType, setElementType] = useState<ElementType>("image");
     const [text, setText] = useState("");
     const [fontPath, setFontPath] = useState("");
@@ -28,7 +28,9 @@ export default function CreateElementModal({open, onClose}: CreateElementModalPr
     const [color, setColor] = useState<RGB>(DEFAULT_COLOR);
     const [selectedImage, setSelectedImage] = useState<string | null>(null);
     const [selectedVideo, setSelectedVideo] = useState<string | null>(null);
-    const [videoFramerate, setVideoFramerate] = useState(DEFAULT_VIDEO_FRAMERATE);
+    const [streamName, setStreamName] = useState("");
+    // Shared by the element types that have a framerate (video and RTMP stream).
+    const [framerate, setFramerate] = useState(DEFAULT_FRAMERATE);
     const [galleryKind, setGalleryKind] = useState<ResourceKind | null>(null);
     const galleryOpen = galleryKind !== null;
     const [busy, setBusy] = useState(false);
@@ -62,9 +64,14 @@ export default function CreateElementModal({open, onClose}: CreateElementModalPr
                 await createImageElement(selectedImage);
             } else if (elementType === "video") {
                 if (!selectedVideo) throw new Error("Choose a video from the gallery first.");
-                const framerate = parseFramerate(videoFramerate);
-                if (framerate === null) throw new Error("Framerate must be a whole number greater than zero.");
-                await createVideoElement(selectedVideo, framerate);
+                const parsedFramerate = parseFramerate(framerate);
+                if (parsedFramerate === null) throw new Error("Framerate must be a whole number greater than zero.");
+                await createVideoElement(selectedVideo, parsedFramerate);
+            } else if (elementType === "rtmp") {
+                if (!streamName.trim()) throw new Error("Enter a stream name.");
+                const parsedFramerate = parseFramerate(framerate);
+                if (parsedFramerate === null) throw new Error("Framerate must be a whole number greater than zero.");
+                await createRTMPElement(streamName, parsedFramerate);
             } else {
                 if (!text.trim()) throw new Error("Enter some text for the new element.");
                 if (!fontPath) throw new Error("Choose a font.");
@@ -81,6 +88,13 @@ export default function CreateElementModal({open, onClose}: CreateElementModalPr
     }
 
     if (!open) return null;
+
+    const framerateField = (
+        <label className="form-field framerate-field">
+            <span>Framerate (Hz)</span>
+            <input type="number" min="1" step="1" value={framerate} onChange={(event) => setFramerate(event.target.value)} disabled={busy} required/>
+        </label>
+    );
 
     return (
         <>
@@ -108,6 +122,7 @@ export default function CreateElementModal({open, onClose}: CreateElementModalPr
                                 }} disabled={busy}>
                                     <option value="image">Image</option>
                                     <option value="video">Video</option>
+                                    <option value="rtmp">RTMP stream</option>
                                     <option value="text">Text</option>
                                 </select>
                             </label>
@@ -145,10 +160,16 @@ export default function CreateElementModal({open, onClose}: CreateElementModalPr
                                         </button>
                                         <small className="form-help">Upload a new MP4 or WebM video or select one already stored on the server.</small>
                                     </div>
-                                    <label className="form-field framerate-field">
-                                        <span>Framerate (Hz)</span>
-                                        <input type="number" min="1" step="1" value={videoFramerate} onChange={(event) => setVideoFramerate(event.target.value)} disabled={busy} required/>
+                                    {framerateField}
+                                </>
+                            ) : elementType === "rtmp" ? (
+                                <>
+                                    <label className="form-field">
+                                        <span>Stream name</span>
+                                        <input type="text" value={streamName} onChange={(event) => setStreamName(event.target.value)} disabled={busy} placeholder="e.g. test" required/>
+                                        <small className="form-help">The name the stream is published under, e.g. "test" when streaming to rtmp://{window.location.hostname}/test.</small>
                                     </label>
+                                    {framerateField}
                                 </>
                             ) : (
                                 <>
@@ -198,7 +219,7 @@ export default function CreateElementModal({open, onClose}: CreateElementModalPr
                         <footer className="modal-footer">
                             <span className="modal-footer-note">{status === "connected" ? "Connected to video wall" : "Not connected"}</span>
                             <button className="secondary-button" type="button" onClick={onClose} disabled={busy}>Cancel</button>
-                            <button className="primary-button" type="submit" disabled={busy || status !== "connected" || (elementType === "image" && !selectedImage) || (elementType === "video" && (!selectedVideo || parseFramerate(videoFramerate) === null)) || (elementType === "text" && (!text.trim() || !fontPath))}>
+                            <button className="primary-button" type="submit" disabled={busy || status !== "connected" || (elementType === "image" && !selectedImage) || (elementType === "video" && (!selectedVideo || parseFramerate(framerate) === null)) || (elementType === "rtmp" && (!streamName.trim() || parseFramerate(framerate) === null)) || (elementType === "text" && (!text.trim() || !fontPath))}>
                                 {busy ? "Creating…" : "Create element"}
                             </button>
                         </footer>

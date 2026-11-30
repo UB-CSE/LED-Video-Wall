@@ -610,6 +610,7 @@ nlohmann::json doRTMPNew(VirtualCanvas &vCanvas, Controller &controller,
   auto element = std::make_shared<RTMPStreamElement>(
       uid, vCanvas.getRTMPServer(), streamName, frameRate);
   vCanvas.addElement(element);
+  SetNewElementInitialSize(vCanvas, element);
 
   return NewElementCommandResult(element);
 }

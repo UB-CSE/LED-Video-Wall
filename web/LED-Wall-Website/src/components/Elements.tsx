@@ -1,48 +1,13 @@
 import {type KeyboardEvent, useState} from "react";
 import CreateElementModal from "./CreateElementModal.tsx";
 import {type CanvasElement, useVideoWall} from "../context/VideoWallContext.tsx";
-import {
-    Box,
-    Check,
-    ChevronDown,
-    ChevronUp,
-    Copy,
-    Globe,
-    Image as ImageIcon,
-    Images,
-    type LucideIcon as LucideIconType,
-    Pencil,
-    Plus,
-    Radio,
-    Trash2,
-    Type,
-    Video,
-    X,
-} from "lucide-react";
+import {Check, ChevronDown, ChevronUp, Copy, Pencil, Plus, Trash2, X} from "lucide-react";
+import {elementIcon} from "../elementIcons.ts";
 
 interface RenameState {
     id: string;
     originalName: string;
     draft: string;
-}
-
-function elementIcon(type: string): LucideIconType {
-    switch (type) {
-        case "image":
-            return ImageIcon;
-        case "video":
-            return Video;
-        case "carousel":
-            return Images;
-        case "rtmp":
-            return Radio;
-        case "text":
-            return Type;
-        case "web-browser":
-            return Globe;
-        default:
-            return Box;
-    }
 }
 
 export default function Elements() {
