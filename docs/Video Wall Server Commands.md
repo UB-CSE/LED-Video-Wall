@@ -100,6 +100,8 @@ Sets whether the element's original aspect ratio should be preserved when resizi
 1. __filepath__: The image file path
 
 Create a new image element with the given image.
+
+The new element is given a square initial size, half the size of the canvas's smaller side.
 ### image-set-file \<id\> \<filepath\>
 ##### Arguments:
 1. __id__: The ID of the element to edit
@@ -184,6 +186,8 @@ Assigns the color of a text element.
 2. __framerate__: Video framerate in Hz
 
 Create a new video element with the given properties.
+
+The new element is given a square initial size, half the size of the canvas's smaller side.
 ### video-set-file \<id\> \<filepath\>
 ##### Arguments:
 1. __id__: The ID of the element to edit

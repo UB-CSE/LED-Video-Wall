@@ -736,6 +736,13 @@ TEST_F(Commands, VideoNew) {
 
   ASSERT_THAT(element->getVideoFilePath(), StrEq(AlanTestVideoPath.string()));
   ASSERT_THAT(element->getFrameRate(), Eq(30));
+
+  // New videos get an initial size, so clients can display them.
+  ASSERT_THAT(element->getSize().empty(), IsFalse());
+  ASSERT_THAT(responseJSON["element"]["size"]["width"].get<int>(),
+              Eq(element->getSize().width));
+  ASSERT_THAT(responseJSON["element"]["size"]["height"].get<int>(),
+              Eq(element->getSize().height));
 }
 
 TEST_F(Commands, VideoSetFrameRate) {
