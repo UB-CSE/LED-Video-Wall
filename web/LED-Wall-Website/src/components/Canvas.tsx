@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from "react";
-import {Group, Image as KonvaImage, Layer, Rect, Stage, Text, Transformer} from "react-konva";
+import {Group, Image as KonvaImage, Layer, Rect, Shape, Stage, Text, Transformer} from "react-konva";
 import type {Stage as KonvaStage} from "konva/lib/Stage";
 import type {Transformer as KonvaTransformer} from "konva/lib/shapes/Transformer";
 import type {Node as KonvaNode} from "konva/lib/Node";
@@ -7,14 +7,18 @@ import type {Image as KonvaImageNode} from "konva/lib/shapes/Image";
 import type {Rect as KonvaRectNode} from "konva/lib/shapes/Rect";
 import type {Text as KonvaTextNode} from "konva/lib/shapes/Text";
 import type {KonvaEventObject} from "konva/lib/Node";
+import type {Context as KonvaContext} from "konva/lib/Context";
+import type {Shape as KonvaShapeNode} from "konva/lib/Shape";
 import {
     type CanvasElement,
     type ImageCanvasElement,
     type Location,
     type Size,
     type TextCanvasElement,
+    type VideoCanvasElement,
     useVideoWall
 } from "../context/VideoWallContext.tsx";
+import {VIDEO_PREVIEW_TIME_S} from "../resources.ts";
 
 const ZOOM_TO_FIT_FILL = 0.9;
 
@@ -183,6 +187,206 @@ function CanvasImageElement({element, x, y, onSelect, onDragEnd, onTransformEnd,
                     listening={false}
                 />
             )}
+        </Group>
+    );
+}
+
+const VIDEO_PLACEHOLDER_FILL = "#1b3a5c";
+const VIDEO_PLACEHOLDER_BORDER = "#2676c8";
+const VIDEO_PLACEHOLDER_ICON = "#a9cdf2";
+const VIDEO_PLACEHOLDER_BORDER_WIDTH = 1.5;
+const VIDEO_PLACEHOLDER_ICON_FILL = 0.4;
+const VIDEO_ICON_SIZE = 24;
+const VIDEO_ICON_PATH = new Path2D(
+    "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" +
+    "M7 3v18M3 7.5h4M3 12h18M3 16.5h4M17 3v18M17 7.5h4M17 16.5h4",
+);
+
+type VideoPreview = {
+    size: Size;
+    frame: HTMLCanvasElement | null;
+};
+
+const videoPreviewCache = new Map<string, VideoPreview>();
+
+function useVideoPreview(filepath: string): VideoPreview | null {
+    const [loaded, setLoaded] = useState<{ filepath: string; preview: VideoPreview } | null>(null);
+
+    useEffect(() => {
+        if (!filepath || videoPreviewCache.get(filepath)?.frame) return;
+
+        let active = true;
+        const video = document.createElement("video");
+        const release = () => {
+            video.onloadedmetadata = null;
+            video.onseeked = null;
+            video.onerror = null;
+            // Stop any further downloading of the video.
+            video.removeAttribute("src");
+            video.load();
+        };
+        const publish = (preview: VideoPreview) => {
+            videoPreviewCache.set(filepath, preview);
+            if (active) setLoaded({filepath, preview});
+        };
+
+        video.onloadedmetadata = () => {
+            const size = {width: video.videoWidth, height: video.videoHeight};
+            if (size.width <= 0 || size.height <= 0) {
+                release();
+                return;
+            }
+            // The size alone is enough to lay the element out while the frame loads.
+            publish({size, frame: null});
+
+            video.onseeked = () => {
+                const frame = document.createElement("canvas");
+                frame.width = size.width;
+                frame.height = size.height;
+                frame.getContext("2d")?.drawImage(video, 0, 0, size.width, size.height);
+                release();
+                publish({size, frame});
+            };
+            video.currentTime = Math.min(VIDEO_PREVIEW_TIME_S, video.duration || 0);
+        };
+        video.onerror = release;
+        video.preload = "auto";
+        video.muted = true;
+        video.src = getImageURL(filepath);
+
+        return () => {
+            active = false;
+            release();
+        };
+    }, [filepath]);
+
+    return videoPreviewCache.get(filepath) ?? (loaded?.filepath === filepath ? loaded.preview : null);
+}
+
+type VideoElementProps = {
+    element: VideoCanvasElement;
+    x: number;
+    y: number;
+    onSelect: () => void;
+    onDragEnd: (node: KonvaNode) => void;
+    onTransformEnd: (node: KonvaNode, afterReset?: (size: Size) => void) => void;
+    registerNode: (element: CanvasElement, node: KonvaNode | null) => void;
+};
+
+/**
+ * Draws a video element as a still frame of the video (the video itself is
+ * not played on the canvas). Until the frame is available, or if the browser
+ * can't decode the video, a placeholder with a film icon is drawn instead.
+ */
+function CanvasVideoElement({element, x, y, onSelect, onDragEnd, onTransformEnd, registerNode}: VideoElementProps) {
+    const boundsRef = useRef<KonvaRectNode>(null);
+    const videoShapeRef = useRef<KonvaShapeNode>(null);
+    const preview = useVideoPreview(element.filepath);
+    const videoSize = preview?.size ?? null;
+    const frame = preview?.frame ?? null;
+    const {preserveAspectRatio} = element;
+    const hasSize = element.size.width > 0 && element.size.height > 0;
+    const size = hasSize ? element.size : videoSize ?? element.size;
+
+    // Drawn from the group's live size and scale, so the video follows the
+    // Transformer during a resize without any per-frame syncing.
+    const drawVideo = useCallback((context: KonvaContext, shape: KonvaShapeNode) => {
+        const group = shape.getParent();
+        if (!group) return;
+
+        // The Transformer scales the group while resizing, possibly non-uniformly.
+        const scaleX = Math.max(0.0001, Math.abs(group.scaleX()));
+        const scaleY = Math.max(0.0001, Math.abs(group.scaleY()));
+        const box = {width: group.width() * scaleX, height: group.height() * scaleY};
+        const drawn = videoSize && preserveAspectRatio
+            ? getContainedImageSize(videoSize.width, videoSize.height, box)
+            : box;
+        if (drawn.width <= 0 || drawn.height <= 0) return;
+
+        const left = (box.width - drawn.width) / 2;
+        const top = (box.height - drawn.height) / 2;
+
+        context.save();
+        // Undo the group's scale so everything below is drawn in canvas pixels,
+        // keeping the frame or icon undistorted.
+        context.scale(1 / scaleX, 1 / scaleY);
+
+        if (frame) {
+            context.drawImage(frame, left, top, drawn.width, drawn.height);
+            context.restore();
+            return;
+        }
+
+        const stageScale = Math.abs(shape.getStage()?.scaleX() ?? 1) || 1;
+        const borderWidth = Math.min(VIDEO_PLACEHOLDER_BORDER_WIDTH / stageScale, drawn.width / 2, drawn.height / 2);
+
+        context.beginPath();
+        context.rect(left, top, drawn.width, drawn.height);
+        context.setAttr("fillStyle", VIDEO_PLACEHOLDER_FILL);
+        context.fill();
+
+        context.beginPath();
+        context.rect(
+            left + borderWidth / 2,
+            top + borderWidth / 2,
+            drawn.width - borderWidth,
+            drawn.height - borderWidth,
+        );
+        context.setAttr("strokeStyle", VIDEO_PLACEHOLDER_BORDER);
+        context.setAttr("lineWidth", borderWidth);
+        context.stroke();
+
+        const iconSize = Math.min(drawn.width, drawn.height) * VIDEO_PLACEHOLDER_ICON_FILL;
+        context.translate(box.width / 2 - iconSize / 2, box.height / 2 - iconSize / 2);
+        context.scale(iconSize / VIDEO_ICON_SIZE, iconSize / VIDEO_ICON_SIZE);
+        context.setAttr("strokeStyle", VIDEO_PLACEHOLDER_ICON);
+        context.setAttr("lineWidth", 2);
+        context.setAttr("lineCap", "round");
+        context.setAttr("lineJoin", "round");
+        context.stroke(VIDEO_ICON_PATH);
+
+        context.restore();
+    }, [videoSize, frame, preserveAspectRatio]);
+
+    return (
+        <Group
+            ref={(node) => registerNode(element, node)}
+            x={x + size.width / 2}
+            y={y + size.height / 2}
+            width={size.width}
+            height={size.height}
+            offsetX={size.width / 2}
+            offsetY={size.height / 2}
+            rotation={-element.rotation}
+            draggable
+            onClick={onSelect}
+            onTap={onSelect}
+            onDragStart={onSelect}
+            onDragEnd={(event) => onDragEnd(event.target)}
+            onTransformEnd={(event) => onTransformEnd(event.target, (size) => {
+                boundsRef.current?.size(size);
+                videoShapeRef.current?.size(size);
+            })}
+        >
+            {/* The element's logical bounds: the selection/resize target, even
+                where the letterboxed video leaves margins. */}
+            <Rect
+                ref={boundsRef}
+                x={0}
+                y={0}
+                width={size.width}
+                height={size.height}
+                fill="rgba(0, 0, 0, 0.001)"
+            />
+            <Shape
+                ref={videoShapeRef}
+                x={0}
+                y={0}
+                width={size.width}
+                height={size.height}
+                sceneFunc={drawVideo}
+                listening={false}
+            />
         </Group>
     );
 }
@@ -536,6 +740,21 @@ export default function Canvas() {
                                             element={element}
                                             x={centerX}
                                             y={centerY}
+                                            onSelect={onSelect}
+                                            onDragEnd={onDragEnd}
+                                            onTransformEnd={(node, afterReset) => handleElementTransformEnd(element, node, afterReset)}
+                                            registerNode={registerNode}
+                                        />
+                                    );
+                                }
+
+                                if (element.type === "video") {
+                                    return (
+                                        <CanvasVideoElement
+                                            key={element.id}
+                                            element={element}
+                                            x={topLeft.x}
+                                            y={topLeft.y}
                                             onSelect={onSelect}
                                             onDragEnd={onDragEnd}
                                             onTransformEnd={(node, afterReset) => handleElementTransformEnd(element, node, afterReset)}

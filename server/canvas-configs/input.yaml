@@ -68,3 +68,26 @@ elements:
     size:
       width: 64
       height: 64
+  1IAXzmcD9f:
+    order: 6
+    type: video
+    filepath: 62b0fb28ed912b648da7a5b5594d9d4b0b7478a9ddf489a3c60a27b0cf4c2089.mp4
+    framerate: 30
+    location:
+      - 103
+      - 96
+    rotation: -56.314
+    size:
+      width: 208
+      height: 126
+  ux8Zsnr45R:
+    order: 7
+    type: video
+    filepath: 9a2e8d380a896404734ecda267263a7afc9ad529c4a30cabc10d7f75cc058320.mp4
+    framerate: 30
+    location:
+      - 67
+      - 168
+    size:
+      width: 105
+      height: 141

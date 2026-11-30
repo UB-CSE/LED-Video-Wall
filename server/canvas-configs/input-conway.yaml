@@ -4,7 +4,7 @@ elements:
   "elem1":
     order: 1
     type: "video"
-    filepath: "conway_pulsar.mp4"
+    filepath: "f24dd061d62a13dbb46fb83a061734d2307e977fe97d2ddd61e02eb5d2a9f4f8.mp4"
     framerate: 1
     location: [0, 0]
     size:
@@ -13,7 +13,7 @@ elements:
   "elem2":
     order: 2
     type: "video"
-    filepath: "conway_pulsar.mp4"
+    filepath: "f24dd061d62a13dbb46fb83a061734d2307e977fe97d2ddd61e02eb5d2a9f4f8.mp4"
     framerate: 1
     location: [0, 32]
     size:
@@ -22,7 +22,7 @@ elements:
   "elem3":
     order: 3
     type: "video"
-    filepath: "conway_pulsar.mp4"
+    filepath: "f24dd061d62a13dbb46fb83a061734d2307e977fe97d2ddd61e02eb5d2a9f4f8.mp4"
     framerate: 1
     location: [32, 0]
     size:
@@ -31,7 +31,7 @@ elements:
   "elem4":
     order: 4
     type: "video"
-    filepath: "conway_pulsar.mp4"
+    filepath: "f24dd061d62a13dbb46fb83a061734d2307e977fe97d2ddd61e02eb5d2a9f4f8.mp4"
     framerate: 1
     location: [32, 32]
     size:

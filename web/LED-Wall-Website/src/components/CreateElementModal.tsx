@@ -1,9 +1,10 @@
 import {useEffect, useState, type FormEvent} from "react";
-import {Image as ImageIcon, X} from "lucide-react";
+import {Film, Image as ImageIcon, X} from "lucide-react";
 import {type RGB, useVideoWall} from "../context/VideoWallContext.tsx";
-import ImageGalleryModal from "./ImageGalleryModal.tsx";
+import ResourceGalleryModal, {type ResourceKind, VideoThumbnail} from "./ResourceGalleryModal.tsx";
+import {resourceURL} from "../resources.ts";
 
-type ElementType = "image" | "text";
+type ElementType = "image" | "video" | "text";
 
 interface CreateElementModalProps {
     open: boolean;
@@ -11,21 +12,25 @@ interface CreateElementModalProps {
 }
 
 const DEFAULT_COLOR: RGB = {r: 255, g: 255, b: 255};
+const DEFAULT_VIDEO_FRAMERATE = "30";
 
-function imageURL(filepath: string): string {
-    const normalized = filepath.trim().replace(/^\/?images\//, "").replace(/^\//, "");
-    return `/api/resources/${normalized.split("/").map((part) => encodeURIComponent(part)).join("/")}`;
+function parseFramerate(value: string): number | null {
+    const framerate = Number(value);
+    return value.trim() !== "" && Number.isInteger(framerate) && framerate > 0 ? framerate : null;
 }
 
 export default function CreateElementModal({open, onClose}: CreateElementModalProps) {
-    const {status, fontNames, createImageElement, createTextElement} = useVideoWall();
+    const {status, fontNames, createImageElement, createTextElement, createVideoElement} = useVideoWall();
     const [elementType, setElementType] = useState<ElementType>("image");
     const [text, setText] = useState("");
     const [fontPath, setFontPath] = useState("");
     const [fontSize, setFontSize] = useState("24");
     const [color, setColor] = useState<RGB>(DEFAULT_COLOR);
     const [selectedImage, setSelectedImage] = useState<string | null>(null);
-    const [galleryOpen, setGalleryOpen] = useState(false);
+    const [selectedVideo, setSelectedVideo] = useState<string | null>(null);
+    const [videoFramerate, setVideoFramerate] = useState(DEFAULT_VIDEO_FRAMERATE);
+    const [galleryKind, setGalleryKind] = useState<ResourceKind | null>(null);
+    const galleryOpen = galleryKind !== null;
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -55,6 +60,11 @@ export default function CreateElementModal({open, onClose}: CreateElementModalPr
             if (elementType === "image") {
                 if (!selectedImage) throw new Error("Choose an image from the gallery first.");
                 await createImageElement(selectedImage);
+            } else if (elementType === "video") {
+                if (!selectedVideo) throw new Error("Choose a video from the gallery first.");
+                const framerate = parseFramerate(videoFramerate);
+                if (framerate === null) throw new Error("Framerate must be a whole number greater than zero.");
+                await createVideoElement(selectedVideo, framerate);
             } else {
                 if (!text.trim()) throw new Error("Enter some text for the new element.");
                 if (!fontPath) throw new Error("Choose a font.");
@@ -97,6 +107,7 @@ export default function CreateElementModal({open, onClose}: CreateElementModalPr
                                     setError(null);
                                 }} disabled={busy}>
                                     <option value="image">Image</option>
+                                    <option value="video">Video</option>
                                     <option value="text">Text</option>
                                 </select>
                             </label>
@@ -106,21 +117,39 @@ export default function CreateElementModal({open, onClose}: CreateElementModalPr
                                     <span>Image</span>
                                     {selectedImage ? (
                                         <div className="selected-image-preview">
-                                            <img src={imageURL(selectedImage)} alt="Selected image preview"/>
-                                            <div className="selected-image-info">
-                                                <strong>{selectedImage.split("/").pop()}</strong>
-                                                <span>{selectedImage}</span>
-                                            </div>
+                                            <img src={resourceURL(selectedImage)} alt="Selected image preview"/>
                                         </div>
                                     ) : (
                                         <div className="image-picker-empty">No image selected.</div>
                                     )}
-                                    <button className="secondary-button image-picker-button" type="button" onClick={() => setGalleryOpen(true)} disabled={busy}>
+                                    <button className="secondary-button image-picker-button" type="button" onClick={() => setGalleryKind("image")} disabled={busy}>
                                         <ImageIcon size={16}/>
                                         {selectedImage ? "Choose a different image" : "Choose from image gallery"}
                                     </button>
                                     <small className="form-help">Upload a new image or select one already stored on the server.</small>
                                 </div>
+                            ) : elementType === "video" ? (
+                                <>
+                                    <div className="form-field">
+                                        <span>Video</span>
+                                        {selectedVideo ? (
+                                            <div className="selected-image-preview">
+                                                <VideoThumbnail filepath={selectedVideo}/>
+                                            </div>
+                                        ) : (
+                                            <div className="image-picker-empty">No video selected.</div>
+                                        )}
+                                        <button className="secondary-button image-picker-button" type="button" onClick={() => setGalleryKind("video")} disabled={busy}>
+                                            <Film size={16}/>
+                                            {selectedVideo ? "Choose a different video" : "Choose from video gallery"}
+                                        </button>
+                                        <small className="form-help">Upload a new MP4 or WebM video or select one already stored on the server.</small>
+                                    </div>
+                                    <label className="form-field framerate-field">
+                                        <span>Framerate (Hz)</span>
+                                        <input type="number" min="1" step="1" value={videoFramerate} onChange={(event) => setVideoFramerate(event.target.value)} disabled={busy} required/>
+                                    </label>
+                                </>
                             ) : (
                                 <>
                                     <label className="form-field">
@@ -169,7 +198,7 @@ export default function CreateElementModal({open, onClose}: CreateElementModalPr
                         <footer className="modal-footer">
                             <span className="modal-footer-note">{status === "connected" ? "Connected to video wall" : "Not connected"}</span>
                             <button className="secondary-button" type="button" onClick={onClose} disabled={busy}>Cancel</button>
-                            <button className="primary-button" type="submit" disabled={busy || status !== "connected" || (elementType === "image" && !selectedImage) || (elementType === "text" && (!text.trim() || !fontPath))}>
+                            <button className="primary-button" type="submit" disabled={busy || status !== "connected" || (elementType === "image" && !selectedImage) || (elementType === "video" && (!selectedVideo || parseFramerate(videoFramerate) === null)) || (elementType === "text" && (!text.trim() || !fontPath))}>
                                 {busy ? "Creating…" : "Create element"}
                             </button>
                         </footer>
@@ -177,12 +206,16 @@ export default function CreateElementModal({open, onClose}: CreateElementModalPr
                 </section>
             </div>
 
-            <ImageGalleryModal
+            <ResourceGalleryModal
+                // Remount per kind so one kind's list never flashes up in the other's gallery.
+                key={galleryKind ?? "closed"}
+                kind={galleryKind ?? "image"}
                 open={galleryOpen}
-                onClose={() => setGalleryOpen(false)}
+                onClose={() => setGalleryKind(null)}
                 onSelect={(filepath) => {
-                    setSelectedImage(filepath);
-                    setGalleryOpen(false);
+                    if (galleryKind === "video") setSelectedVideo(filepath);
+                    else setSelectedImage(filepath);
+                    setGalleryKind(null);
                     setError(null);
                 }}
             />

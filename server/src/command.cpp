@@ -403,6 +403,13 @@ doElementSetPreserveAspectRatio(VirtualCanvas &vCanvas, Controller &controller,
   return CommandResult{.success = true};
 }
 
+void SetNewElementInitialSize(VirtualCanvas &vCanvas,
+                                     const std::shared_ptr<Element> &element) {
+  cv::Size size = vCanvas.getMatrixConfig()->canvas_size / 2;
+  size.width = size.height = std::min(size.width, size.height);
+  element->setSize(size);
+}
+
 nlohmann::json doImageNew(VirtualCanvas &vCanvas, Controller &controller,
                           std::span<std::string_view> args,
                           std::shared_ptr<spdlog::logger> logger) {
@@ -414,11 +421,7 @@ nlohmann::json doImageNew(VirtualCanvas &vCanvas, Controller &controller,
   std::string uid = Element::NewUID();
   auto element = std::make_shared<ImageElement>(uid, filepath);
   vCanvas.addElement(element);
-
-  // Set initial size
-  cv::Size size = vCanvas.getMatrixConfig()->canvas_size / 2;
-  size.width = size.height = std::min(size.width, size.height);
-  element->setSize(size);
+  SetNewElementInitialSize(vCanvas, element);
 
   return NewElementCommandResult(element);
 }
@@ -537,6 +540,7 @@ nlohmann::json doVideoNew(VirtualCanvas &vCanvas, Controller &controller,
   std::string uid = Element::NewUID();
   auto element = std::make_shared<VideoElement>(uid, filepath, frameRate);
   vCanvas.addElement(element);
+  SetNewElementInitialSize(vCanvas, element);
 
   return NewElementCommandResult(element);
 }

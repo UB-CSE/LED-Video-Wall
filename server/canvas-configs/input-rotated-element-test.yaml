@@ -4,7 +4,7 @@ elements:
   elem1:
     order: 0
     type: video
-    filepath: alan/alan_ca_4_64x64.mp4
+    filepath: cacf131273899f4fd0b0d6697bb41797b885bdc5fe7b4bf9941009434c5ba0af.mp4
     framerate: 30
     location:
       - 0

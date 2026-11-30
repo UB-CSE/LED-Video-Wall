@@ -40,10 +40,10 @@ static constexpr int ButterflyTestImageWidth = 256;
 static constexpr int ButterflyTestImageHeight = 256;
 
 static const std::filesystem::path AlanTestVideoPath =
-    TestImagesDir / "alan" / "alan_ca_4_64x64.mp4";
+    TestImagesDir / "cacf131273899f4fd0b0d6697bb41797b885bdc5fe7b4bf9941009434c5ba0af.mp4";
 
 static const std::filesystem::path ConwayTestVideoPath =
-    TestImagesDir / "conway_pulsar.mp4";
+    TestImagesDir / "f24dd061d62a13dbb46fb83a061734d2307e977fe97d2ddd61e02eb5d2a9f4f8.mp4";
 
 static const std::filesystem::path RobotoFontPath =
     TestFontsDir / "Roboto-Regular.ttf";

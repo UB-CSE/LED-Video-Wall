@@ -115,6 +115,7 @@ export interface VideoWallContextValue {
     transformCanvasElement: (id: string, location: Location, size: Size, degreesCCW: number) => Promise<void>;
     createImageElement: (filepath: string) => Promise<void>;
     createTextElement: (content: string, fontPath: string, fontSize: number, color: RGB) => Promise<void>;
+    createVideoElement: (filepath: string, framerate: number) => Promise<void>;
     matrices: MatrixPos[];
     canvasSize: Size;
 }
@@ -707,6 +708,16 @@ export function VideoWallProvider({children}: { children: ReactNode }) {
         ]);
     }, [createElement]);
 
+    const createVideoElement = useCallback(async (filepath: string, framerate: number) => {
+        const trimmedPath = filepath.trim();
+        if (!trimmedPath) throw new Error("Choose a video before creating the element.");
+        // The server parses the framerate as an integer.
+        if (!Number.isInteger(framerate) || framerate <= 0) {
+            throw new Error("Framerate must be a whole number greater than zero.");
+        }
+        await createElement("video-new", [trimmedPath, String(framerate)]);
+    }, [createElement]);
+
     const transformCanvasElement = useCallback(async (
         id: string,
         location: Location,
@@ -818,6 +829,7 @@ export function VideoWallProvider({children}: { children: ReactNode }) {
         transformCanvasElement,
         createImageElement,
         createTextElement,
+        createVideoElement,
         matrices,
         canvasSize,
     }), [
@@ -848,6 +860,7 @@ export function VideoWallProvider({children}: { children: ReactNode }) {
         transformCanvasElement,
         createImageElement,
         createTextElement,
+        createVideoElement,
         matrices,
         canvasSize,
     ]);

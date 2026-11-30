@@ -1,12 +1,8 @@
 package main
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
-	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -119,146 +115,21 @@ func setupRouter(serverConfig *ServerConfig) *gin.Engine {
 	})
 
 	r.GET("/api/list-images", func(c *gin.Context) {
-		names := getFileNames(serverConfig.UserResourceUploadsDir, []string{".png", ".jpg", ".jpeg"})
+		names := getFileNames(serverConfig.UserResourceUploadsDir, imageUpload.listExtensions)
 		c.JSON(http.StatusOK, names)
 	})
 
-	const maxUploadSize = 10 << 20 // 10 MB
+	r.GET("/api/list-videos", func(c *gin.Context) {
+		names := getFileNames(serverConfig.UserResourceUploadsDir, videoUpload.listExtensions)
+		c.JSON(http.StatusOK, names)
+	})
 
 	r.POST("/api/upload-image", func(c *gin.Context) {
-		c.Request.Body = http.MaxBytesReader(
-			c.Writer,
-			c.Request.Body,
-			maxUploadSize+(1<<20),
-		)
+		handleResourceUpload(c, serverConfig, imageUpload)
+	})
 
-		fileHeader, err := c.FormFile("file")
-		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{
-				"error": "Missing or invalid file upload",
-			})
-			return
-		}
-
-		if fileHeader.Size == 0 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Empty file"})
-			return
-		}
-
-		if fileHeader.Size > maxUploadSize {
-			c.JSON(http.StatusRequestEntityTooLarge, gin.H{
-				"error": "File exceeds the 10 MB upload limit",
-			})
-			return
-		}
-
-		// Only allow PNG and JPEG images.
-		ext := strings.ToLower(filepath.Ext(fileHeader.Filename))
-		if ext != ".png" && ext != ".jpg" && ext != ".jpeg" {
-			c.JSON(http.StatusBadRequest, gin.H{
-				"error": "Only PNG and JPEG images are supported",
-			})
-			return
-		}
-
-		src, err := fileHeader.Open()
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"error": "Failed to read uploaded file",
-			})
-			return
-		}
-		defer src.Close()
-
-		// Verify that the file contents match the extension.
-		header := make([]byte, 512)
-		n, err := io.ReadFull(src, header)
-		if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid image"})
-			return
-		}
-
-		contentType := http.DetectContentType(header[:n])
-
-		if (ext == ".png" && contentType != "image/png") ||
-			((ext == ".jpg" || ext == ".jpeg") && contentType != "image/jpeg") {
-			c.JSON(http.StatusBadRequest, gin.H{
-				"error": "File contents do not match the image extension",
-			})
-			return
-		}
-
-		// Rewind the uploaded file.
-		if _, err := src.Seek(0, io.SeekStart); err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"error": "Failed to read uploaded file",
-			})
-			return
-		}
-
-		// Ensure the upload directory exists.
-		if err = os.MkdirAll(serverConfig.UserResourceUploadsDir, 0755); err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"error": "Failed to create upload directory",
-			})
-			return
-		}
-
-		// Save to a temporary file in the upload directory while hashing the
-		// contents. The temporary name's extension keeps it out of the image list.
-		tmp, err := os.CreateTemp(serverConfig.UserResourceUploadsDir, ".upload-*.tmp")
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"error": "Failed to save image",
-			})
-			return
-		}
-		tmpPath := tmp.Name()
-		defer func() { _ = os.Remove(tmpPath) }()
-
-		hasher := sha256.New()
-		written, copyErr := io.Copy(io.MultiWriter(tmp, hasher), io.LimitReader(src, maxUploadSize+1))
-		closeErr := tmp.Close()
-
-		if copyErr != nil || closeErr != nil || written > maxUploadSize {
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"error": "Failed to save image",
-			})
-			return
-		}
-
-		// Name the image after its contents so identical images share one file.
-		// The extension comes from the detected type, so the same JPEG uploaded
-		// as .jpg and .jpeg is still recognized as a duplicate.
-		canonicalExt := ".png"
-		if contentType == "image/jpeg" {
-			canonicalExt = ".jpg"
-		}
-		filename := hex.EncodeToString(hasher.Sum(nil)) + canonicalExt
-		dstPath := filepath.Join(serverConfig.UserResourceUploadsDir, filename)
-
-		// Linking fails if the destination exists, so this is an atomic
-		// "create unless a duplicate already exists", even for concurrent uploads.
-		if err := os.Link(tmpPath, dstPath); err != nil {
-			if errors.Is(err, fs.ErrExist) {
-				c.JSON(http.StatusOK, gin.H{
-					"filename":  filename,
-					"duplicate": true,
-				})
-				return
-			}
-
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"error": "Failed to save image",
-			})
-			return
-		}
-
-		// Return the image's filename to the frontend.
-		c.JSON(http.StatusCreated, gin.H{
-			"filename":  filename,
-			"duplicate": false,
-		})
+	r.POST("/api/upload-video", func(c *gin.Context) {
+		handleResourceUpload(c, serverConfig, videoUpload)
 	})
 
 	r.GET("/api/list-config-files", func(c *gin.Context) {
