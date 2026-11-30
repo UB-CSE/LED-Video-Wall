@@ -1,0 +1,94 @@
+settings:
+  gamma: 1
+elements:
+  V9hiJBbvJW:
+    order: 0
+    type: image
+    filepath: 84d6da9b5559a803213bac93a03a9bc82465b64b558fd61866acc550b3ba697f.jpg
+    name: Parrot
+    location:
+      - 197
+      - 7
+    rotation: 10.901
+    size:
+      width: 85
+      height: 71
+  VsYjaGrA4b:
+    order: 1
+    type: image
+    filepath: e56da368b3a426ecc849075c4cbaa4e5ebda6fd6ee62cf2510fa37b2c7f99cdd.jpg
+    name: Frog
+    location:
+      - 157
+      - 126
+    size:
+      width: 192
+      height: 192
+  H0R1GQtghN:
+    order: 2
+    type: image
+    filepath: a111747b6838846ced2b1c8d1618d3a8ba3b0fe366eabd9f6c15fce6c4bc0842.jpg
+    name: Clownfish
+    location:
+      - 19
+      - 131
+    size:
+      width: 116
+      height: 116
+  uln2u7gc2M:
+    order: 3
+    type: image
+    filepath: 3b1f016f385b9e2c44ded0c7ab952efc41ee234b6776af79bde78ed2b9ac2a78.png
+    name: Alan
+    location:
+      - 202
+      - 305
+    size:
+      width: 76
+      height: 76
+  OwJ1u4o9sB:
+    order: 4
+    type: image
+    filepath: 3caa067bba108b80f26f0f7f912bd5b7bd5f8053191ccd3a00780da5fdf365ab.jpg
+    name: Horse
+    location:
+      - 124
+      - 6
+    rotation: -8.441
+    size:
+      width: 70
+      height: 70
+  6PXooBrwHN:
+    order: 5
+    type: image
+    filepath: 223924eb4e7f1b971ecc1466c0f3030ebfa20eb7e73e56ee30fd9d00caf62421.png
+    name: Rainbow
+    location:
+      - 75
+      - 253
+    rotation: -31.275
+    size:
+      width: 138
+      height: 85
+  2hftA0U6fQ:
+    order: 6
+    type: image
+    filepath: c0a7a30d78b23cf5f60d393d601dfc823ce2650118978aa01bcf4e5dedbd1e28.jpg
+    name: Butterfly
+    location:
+      - 35
+      - 67
+    size:
+      width: 57
+      height: 57
+  8x7RfHNqN1:
+    order: 7
+    type: text
+    text: LED Video Wall
+    font-path: Lobster-Regular.ttf
+    font-size: 36
+    color: "#ffffff"
+    name: Title
+    location:
+      - 102
+      - 82
