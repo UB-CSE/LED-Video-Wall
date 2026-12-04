@@ -9,6 +9,7 @@
 #include <map>
 #include <netdb.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <opencv2/core.hpp>
 #include <optional>
 #include <poll.h>
@@ -21,6 +22,46 @@
 #include <vector>
 
 const int MAX_WAITING_CLIENTS = 256;
+
+constexpr int SENDER_POLL_TIMEOUT_MS = 100;
+
+/**
+ * Most unsent bytes the kernel may hold for a client before the socket stops
+ * being writable. Keeping this small means the kernel never holds more than
+ * about one frame, so a new frame is never stuck behind a backlog of stale
+ * ones.
+ */
+constexpr int NOT_SENT_LOW_WATER_BYTES = 4096;
+
+// Fallback send buffer size where TCP_NOTSENT_LOWAT isn't available.
+constexpr int FALLBACK_SEND_BUFFER_BYTES = 32 * 1024;
+
+/**
+ * Set the options for a client socket that keep latency low.
+ */
+static void configure_client_socket(int sock) {
+  // Send each frame straight away instead of letting Nagle's algorithm hold
+  // the end of it back while waiting for an ACK (which the ESP32 may delay).
+  int enable = 1;
+  if (setsockopt(sock, IPPROTO_TCP, TCP_NODELAY, &enable, sizeof(enable)) < 0) {
+    spdlog::warn("[LEDTCPServer] failed to set TCP_NODELAY: {}",
+                 strerror(errno));
+  }
+
+#ifdef TCP_NOTSENT_LOWAT
+  int lowat = NOT_SENT_LOW_WATER_BYTES;
+  if (setsockopt(sock, IPPROTO_TCP, TCP_NOTSENT_LOWAT, &lowat, sizeof(lowat)) <
+      0) {
+    spdlog::warn("[LEDTCPServer] failed to set TCP_NOTSENT_LOWAT: {}",
+                 strerror(errno));
+  }
+#else
+  int sndbuf = FALLBACK_SEND_BUFFER_BYTES;
+  if (setsockopt(sock, SOL_SOCKET, SO_SNDBUF, &sndbuf, sizeof(sndbuf)) < 0) {
+    spdlog::warn("[LEDTCPServer] failed to set SO_SNDBUF: {}", strerror(errno));
+  }
+#endif
+}
 
 void LEDTCPServer::handle_conns() {
   listen(m_socket, MAX_WAITING_CLIENTS);
@@ -46,6 +87,7 @@ void LEDTCPServer::handle_conns() {
       close(client_socket);
       continue;
     }
+    configure_client_socket(client_socket);
     CheckInMessage msg{};
     MessageHeader *header = &msg.header;
     *header = tcp_recv_header(client_socket);
@@ -73,13 +115,19 @@ void LEDTCPServer::handle_conns() {
       const std::shared_ptr<const Client> &c = it->second;
 
       // If the client reconnects before its old socket has disconnected,
-      // close the old socket and mark the client as disconnected.
-      auto socket_opt = m_connInfo->getSocket(c->macAddr);
-      if (socket_opt.has_value()) {
-        int s = socket_opt.value();
-        m_connInfo->setDisconnected(c->macAddr);
-        close(s);
+      // stop the old sender (which closes the old socket) and mark the client
+      // as disconnected.
+      std::unique_ptr<ClientSender> old_sender;
+      {
+        std::lock_guard lock(m_sendersMutex);
+        auto sender_it = m_senders.find(c->macAddr);
+        if (sender_it != m_senders.end()) {
+          old_sender = std::move(sender_it->second);
+          m_senders.erase(sender_it);
+        }
       }
+      m_connInfo->setDisconnected(c->macAddr);
+      old_sender.reset();
 
       spdlog::info("[LEDTCPServer] accepted client {} (socket {})",
                    macAddrString, client_socket);
@@ -100,6 +148,12 @@ void LEDTCPServer::handle_conns() {
       poll(&pfd, 1, -1);
       send(client_socket, encoded_msg.data(), encoded_msg.size(), 0);
       spdlog::info("[LEDTCPServer] sent set_config to {}", macAddrString);
+
+      {
+        std::lock_guard lock(m_sendersMutex);
+        m_senders[c->macAddr] =
+            std::make_unique<ClientSender>(*this, c, client_socket);
+      }
       m_connInfo->setConnected(c->macAddr, client_socket);
     } else {
       spdlog::error("[LEDTCPServer] did not recognize MAC address {}",
@@ -176,8 +230,10 @@ LEDTCPServer::~LEDTCPServer() {
     m_isRunning = false;
     m_connHandling.join();
   }
-  for (const int clientSocket : m_connInfo->m_connected | std::views::values) {
-    close(clientSocket);
+  {
+    // Each sender closes its own socket.
+    std::lock_guard lock(m_sendersMutex);
+    m_senders.clear();
   }
   close(m_socket);
 
@@ -243,30 +299,6 @@ bool ClientConnInfo::isConnected(uint64_t addr) const {
   return m_connected.contains(addr);
 }
 
-void LEDTCPServer::tcp_send(uint64_t addr, int s, void *data, int size) {
-  ssize_t total_sent = 0;
-  while (total_sent < size) {
-    const ssize_t sent =
-        send(s, (char *)data + total_sent, size - total_sent, MSG_NOSIGNAL);
-    if (sent < 0) {
-      if (errno == EAGAIN || errno == EWOULDBLOCK) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        continue;
-      }
-      spdlog::error("[LEDTCPServer] error sending: {}", strerror(errno));
-      if (errno == ECONNRESET || errno == EPIPE) {
-        auto socket_opt = m_connInfo->getSocket(addr);
-        if (socket_opt.has_value()) {
-          close(socket_opt.value());
-        }
-        m_connInfo->setDisconnected(addr);
-      }
-      break;
-    }
-    total_sent += sent;
-  }
-}
-
 MessageHeader LEDTCPServer::tcp_recv_header(int sock) {
   MessageHeader header{};
   struct pollfd pfd = {.fd = sock, .events = POLLIN, .revents = 0};
@@ -300,10 +332,11 @@ void LEDTCPServer::tcp_recv(int sock, void *data, int size) {
   }
 }
 
-void LEDTCPServer::set_leds(uint64_t addr, int client_socket,
-                            const cv::Mat &pixelMatrix) {
+std::vector<uint8_t>
+LEDTCPServer::encodeSetLEDs(const Client &client,
+                            const cv::Mat &pixelMatrix) const {
   std::vector<LEDsBatchEntryData> leds_batches;
-  for (const MatricesConnection &conn : m_clients[addr]->matConnections) {
+  for (const MatricesConnection &conn : client.matConnections) {
     uint64_t total_size = 0;
     int8_t pin = conn.pin;
 
@@ -376,14 +409,133 @@ void LEDTCPServer::set_leds(uint64_t addr, int client_socket,
     };
     leds_batches.push_back(batch);
   }
-  std::vector<uint8_t> msg_buf =
-      encode_set_leds_batched(leds_batches, m_imageEncoding);
-  this->tcp_send(addr, client_socket, msg_buf.data(),
-                 static_cast<int>(msg_buf.size()));
+  return encode_set_leds_batched(leds_batches, m_imageEncoding);
 }
 
-void LEDTCPServer::redraw(uint64_t addr, int client_socket) {
-  std::vector<uint8_t> msg_buf = encode_redraw();
-  this->tcp_send(addr, client_socket, msg_buf.data(),
-                 static_cast<int>(msg_buf.size()));
+void LEDTCPServer::submitFrame(const cv::Mat &pixelMatrix) {
+  std::vector<std::unique_ptr<ClientSender>> dead_senders;
+  {
+    std::lock_guard lock(m_sendersMutex);
+    for (auto it = m_senders.begin(); it != m_senders.end();) {
+      if (!it->second->isAlive()) {
+        m_connInfo->setDisconnected(it->first);
+        dead_senders.push_back(std::move(it->second));
+        it = m_senders.erase(it);
+        continue;
+      }
+      it->second->submitFrame(pixelMatrix);
+      ++it;
+    }
+  }
+  // dead_senders are destroyed here, outside the lock. Their threads have
+  // already exited, so this doesn't wait long.
+}
+
+//
+// ClientSender
+//
+
+ClientSender::ClientSender(const LEDTCPServer &server,
+                           std::shared_ptr<const Client> client, int socket)
+    : m_server(server), m_client(std::move(client)), m_socket(socket),
+      m_thread([this](std::stop_token stopToken) { threadFunc(stopToken); }) {}
+
+ClientSender::~ClientSender() {
+  m_thread.request_stop();
+  m_thread.join();
+  close(m_socket);
+}
+
+void ClientSender::submitFrame(const cv::Mat &frame) {
+  {
+    std::lock_guard lock(m_mutex);
+    // cv::Mat is reference counted, so this doesn't copy the pixels.
+    m_pendingFrame = frame;
+    m_hasPendingFrame = true;
+  }
+  m_cv.notify_one();
+}
+
+void ClientSender::threadFunc(std::stop_token stopToken) {
+  while (!stopToken.stop_requested()) {
+    {
+      std::unique_lock lock(m_mutex);
+      if (!m_cv.wait(lock, stopToken, [this] { return m_hasPendingFrame; })) {
+        return; // Stop requested.
+      }
+    }
+
+    // Wait for room in the socket before taking the frame, so that whatever
+    // frame is newest once the link is ready is the one that gets sent.
+    if (!waitWritable(stopToken)) {
+      break;
+    }
+
+    cv::Mat frame;
+    {
+      std::lock_guard lock(m_mutex);
+      frame = std::move(m_pendingFrame);
+      m_pendingFrame = cv::Mat();
+      m_hasPendingFrame = false;
+    }
+
+    std::vector<uint8_t> msg = m_server.encodeSetLEDs(*m_client, frame);
+    if (!sendAll(stopToken, msg)) {
+      break;
+    }
+  }
+}
+
+bool ClientSender::waitWritable(const std::stop_token &stopToken) {
+  while (!stopToken.stop_requested()) {
+    struct pollfd pfd = {.fd = m_socket, .events = POLLOUT, .revents = 0};
+    const int res = poll(&pfd, 1, SENDER_POLL_TIMEOUT_MS);
+    if (res < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      spdlog::error("[LEDTCPServer] poll failed: {}", strerror(errno));
+      m_isAlive = false;
+      return false;
+    }
+    if (res == 0) {
+      continue; // Timed out; check for stop and keep waiting.
+    }
+    if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) {
+      spdlog::error("[LEDTCPServer] client connection closed (socket {})",
+                    m_socket);
+      m_isAlive = false;
+      return false;
+    }
+    if (pfd.revents & POLLOUT) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool ClientSender::sendAll(const std::stop_token &stopToken,
+                           const std::vector<uint8_t> &data) {
+  size_t total_sent = 0;
+  while (total_sent < data.size()) {
+    const ssize_t sent = send(m_socket, data.data() + total_sent,
+                              data.size() - total_sent, MSG_NOSIGNAL);
+    if (sent < 0) {
+      if (errno == EAGAIN || errno == EWOULDBLOCK) {
+        if (!waitWritable(stopToken)) {
+          return false;
+        }
+        continue;
+      }
+      if (errno == EINTR) {
+        continue;
+      }
+      spdlog::error("[LEDTCPServer] error sending (socket {}): {}", m_socket,
+                    strerror(errno));
+      m_isAlive = false;
+      return false;
+    }
+    total_sent += sent;
+  }
+  return true;
 }

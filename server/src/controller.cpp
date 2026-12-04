@@ -35,10 +35,7 @@ std::optional<Event> EventQueue::tryPopEvent(ns_ts cutoff_time) {
 Controller::Controller(VirtualCanvas &canvas,
                        std::shared_ptr<LEDTCPServer> tcpServer,
                        int64_t nsPerFrame)
-    : m_canvas(canvas), m_tcpServer(tcpServer),
-      m_clientConnInfo((m_tcpServer != nullptr) ? m_tcpServer->getConnInfo()
-                                                : nullptr),
-      m_nsPerFrame(nsPerFrame) {
+    : m_canvas(canvas), m_tcpServer(tcpServer), m_nsPerFrame(nsPerFrame) {
   reinitializeCanvasEvents();
 }
 
@@ -132,7 +129,6 @@ void Controller::frameWait() const {
 }
 
 void Controller::frameExec() {
-  redrawAll();
   frameWait();
 
   cv::Mat pixelMatrix;
@@ -163,25 +159,9 @@ void Controller::frameExec() {
 }
 
 void Controller::setAllLEDs(const cv::Mat &pixelMatrix) {
-  if (!m_tcpServer || !m_clientConnInfo) {
+  if (!m_tcpServer) {
     return;
   }
 
-  std::vector<std::pair<uint64_t, int>> conns;
-  m_clientConnInfo->getAllConnected(conns);
-  for (auto [addr, sock] : conns) {
-    m_tcpServer->set_leds(addr, sock, pixelMatrix);
-  }
-}
-
-void Controller::redrawAll() {
-  if (!m_tcpServer || !m_clientConnInfo) {
-    return;
-  }
-
-  std::vector<std::pair<uint64_t, int>> conns;
-  m_clientConnInfo->getAllConnected(conns);
-  for (auto [addr, sock] : conns) {
-    m_tcpServer->redraw(addr, sock);
-  }
+  m_tcpServer->submitFrame(pixelMatrix);
 }
