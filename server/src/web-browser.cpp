@@ -1,4 +1,5 @@
 #include "web-browser.hpp"
+#include "main-thread.hpp"
 
 #include <cef_client.h>
 #include <cef_life_span_handler.h>
@@ -83,38 +84,53 @@ WebBrowser::WebBrowser(std::string_view url, unsigned int width,
       m_viewRect(0, 0, static_cast<int>(width), static_cast<int>(height)) {
   m_windowInfo.SetAsWindowless(0);
 
-  WebBrowserClient::get()->setNextWebBrowser(this);
+  // CEF browsers must be created on the CEF UI thread (the main thread), and
+  // WebBrowserClient is only accessed from there.
+  MainThread::get().run([this] {
+    WebBrowserClient::get()->setNextWebBrowser(this);
 
-  m_browser = CefBrowserHost::CreateBrowserSync(
-      m_windowInfo, WebBrowserClient::get(), m_url, m_browserSettings, nullptr,
-      nullptr);
+    m_browser = CefBrowserHost::CreateBrowserSync(
+        m_windowInfo, WebBrowserClient::get(), m_url, m_browserSettings,
+        nullptr, nullptr);
+  });
 }
 
 WebBrowser::~WebBrowser() {
-  WebBrowserClient::get()->unregisterWebBrowser(this);
+  MainThread::get().run(
+      [this] { WebBrowserClient::get()->unregisterWebBrowser(this); });
 }
 
 void WebBrowser::loadURL(std::string_view url) {
-  m_browser->GetMainFrame()->LoadURL(CefString(std::string(url)));
+  MainThread::get().run([this, url] {
+    m_browser->GetMainFrame()->LoadURL(CefString(std::string(url)));
+  });
 }
 
 void WebBrowser::setViewSize(unsigned int width, unsigned int height) {
-  m_viewRect = CefRect(0, 0, static_cast<int>(width), static_cast<int>(height));
+  // m_viewRect is read by CEF on the main thread.
+  MainThread::get().run([this, width, height] {
+    m_viewRect =
+        CefRect(0, 0, static_cast<int>(width), static_cast<int>(height));
+  });
 }
 
 void WebBrowser::setCookie(const CefCookie &cookie) {
-  CefRefPtr<CefCookieManager> cookieManager =
-      CefCookieManager::GetGlobalManager(nullptr);
+  MainThread::get().run([this, &cookie] {
+    CefRefPtr<CefCookieManager> cookieManager =
+        CefCookieManager::GetGlobalManager(nullptr);
 
-  cookieManager->SetCookie(m_url, cookie, nullptr);
+    cookieManager->SetCookie(m_url, cookie, nullptr);
 
-  cookieManager->FlushStore(nullptr);
+    cookieManager->FlushStore(nullptr);
+  });
 }
 
 void WebBrowser::deleteCookie(std::string_view name) {
-  CefRefPtr<CefCookieManager> cookieManager =
-      CefCookieManager::GetGlobalManager(nullptr);
-  cookieManager->DeleteCookies(m_url, std::string(name), nullptr);
+  MainThread::get().run([this, name] {
+    CefRefPtr<CefCookieManager> cookieManager =
+        CefCookieManager::GetGlobalManager(nullptr);
+    cookieManager->DeleteCookies(m_url, std::string(name), nullptr);
+  });
 }
 
 bool WebBrowser::getLatestFrame(cv::Mat &frame) {

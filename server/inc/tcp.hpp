@@ -39,7 +39,6 @@ public:
 };
 
 class LEDTCPServer {
-  uint32_t m_addr;
   uint16_t m_port;
   int m_socket;
   std::shared_ptr<ClientConnInfo> m_connInfo;
@@ -54,7 +53,7 @@ class LEDTCPServer {
   ImageEncoding m_imageEncoding;
 
 public:
-  LEDTCPServer(uint32_t addr, uint16_t port, int socket,
+  LEDTCPServer(uint16_t port, int socket,
                const std::vector<std::shared_ptr<Client>> &clients,
                float brightness_percent, ImageEncoding image_encoding);
   ~LEDTCPServer();
@@ -72,7 +71,7 @@ public:
   MessageHeader tcp_recv_header(int socket);
   void tcp_recv(int socket, void *data, int size);
 
-  void set_leds(uint64_t addr, int client_socket, const VirtualCanvas &canvas);
+  void set_leds(uint64_t addr, int client_socket, const cv::Mat &pixelMatrix);
   void redraw(uint64_t addr, int client_socket);
 };
 

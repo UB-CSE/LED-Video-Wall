@@ -153,14 +153,14 @@ create_server(uint32_t addr, uint16_t port,
     return nullptr;
   }
 
-  return std::make_shared<LEDTCPServer>(addr, port, server_socket, clients,
+  return std::make_shared<LEDTCPServer>(port, server_socket, clients,
                                         brightness_percent, image_encoding);
 }
 
-LEDTCPServer::LEDTCPServer(uint32_t addr, uint16_t port, int sock,
+LEDTCPServer::LEDTCPServer(uint16_t port, int sock,
                            const std::vector<std::shared_ptr<Client>> &clients,
                            float brightnessPercent, ImageEncoding imageEncoding)
-    : m_addr(addr), m_port(port), m_socket(sock),
+    : m_port(port), m_socket(sock),
       m_connInfo(std::make_shared<ClientConnInfo>(clients)),
       m_brightnessPercent(brightnessPercent), m_imageEncoding(imageEncoding) {
 
@@ -301,7 +301,7 @@ void LEDTCPServer::tcp_recv(int sock, void *data, int size) {
 }
 
 void LEDTCPServer::set_leds(uint64_t addr, int client_socket,
-                            const VirtualCanvas &canvas) {
+                            const cv::Mat &pixelMatrix) {
   std::vector<LEDsBatchEntryData> leds_batches;
   for (const MatricesConnection &conn : m_clients[addr]->matConnections) {
     uint64_t total_size = 0;
@@ -336,8 +336,7 @@ void LEDTCPServer::set_leds(uint64_t addr, int client_socket,
 
       uint8_t *pixel_buf = outMatrix->pixel_data;
 
-      cv::Mat sub_cvmat =
-          canvas.getPixelMatrix()(cv::Rect(x, y, width, height)).clone();
+      cv::Mat sub_cvmat = pixelMatrix(cv::Rect(x, y, width, height)).clone();
       sub_cvmat.convertTo(sub_cvmat, -1, m_brightnessPercent / 100.0);
 
       if (rot == Rotation::LEFT) {

@@ -3,6 +3,8 @@
 #include "canvas.hpp"
 #include "controller.hpp"
 #include "unix-socket-msg-channel-tests.hpp"
+#include <atomic>
+#include <functional>
 #include <mutex>
 #include <nlohmann/json.hpp>
 #include <optional>
@@ -91,8 +93,8 @@ class PromptCommandSource : public CommandSource {
   std::mutex m_mutex;
   std::queue<std::string> m_cmdQueue;
 
-  bool m_isRunning = true;
-  bool m_isActive = false;
+  std::atomic<bool> m_isRunning = true;
+  std::atomic<bool> m_isActive = false;
 
   std::string m_promptName = "ledvw";
 
@@ -145,4 +147,60 @@ public:
   std::shared_ptr<spdlog::logger> getCommandOutputLogger() override {
     return m_cmdOutputLogger;
   }
+};
+
+/**
+ * Receives and executes commands from command sources on a dedicated thread.
+ *
+ * Commands are executed while holding the controller's canvas lock. Anything
+ * a command does that must happen on the main thread is dispatched there via
+ * MainThread::run(), so the main thread must keep processing main thread
+ * tasks while this thread is running.
+ */
+class CommandThread {
+  VirtualCanvas &m_canvas;
+  Controller &m_controller;
+  std::vector<CommandSource *> m_sources;
+  std::function<void()> m_afterCommand;
+
+  std::atomic<bool> m_isQuitRequested = false;
+  std::atomic<bool> m_hasExited = false;
+
+  std::jthread m_thread;
+
+public:
+  /**
+   * @param afterCommand Optional function called on the command thread after
+   *                     each command is executed.
+   */
+  CommandThread(VirtualCanvas &canvas, Controller &controller,
+                std::vector<CommandSource *> sources,
+                std::function<void()> afterCommand = {});
+  ~CommandThread();
+
+  CommandThread(const CommandThread &) = delete;
+  CommandThread &operator=(const CommandThread &) = delete;
+
+  void start();
+
+  /**
+   * Stop the thread and wait for it to exit. If called from the main thread,
+   * main thread tasks keep getting processed while waiting so that an
+   * in-progress command can finish.
+   */
+  void stop();
+
+  /**
+   * @return True if a quit command was executed.
+   */
+  bool isQuitRequested() const { return m_isQuitRequested; }
+
+private:
+  void threadFunc(std::stop_token stopToken);
+
+  /**
+   * Execute the next pending command, if there is one.
+   * @return True if a command was executed.
+   */
+  bool processNextCommand();
 };

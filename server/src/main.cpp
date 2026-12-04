@@ -3,6 +3,7 @@
 #include "command.hpp"
 #include "controller.hpp"
 #include "logger.hpp"
+#include "main-thread.hpp"
 #include "matrix-config.hpp"
 #include "rtmp.hpp"
 #include "tcp.hpp"
@@ -41,6 +42,8 @@
 namespace {
 
 volatile sig_atomic_t stop_signal = 0;
+
+constexpr std::chrono::milliseconds MainLoopWaitTimeout(2);
 
 void signalHandler(int signum) {
   if (stop_signal) {
@@ -274,6 +277,8 @@ int main(int argc, char *argv[]) {
     return result;
   }
 
+  MainThread::get().setCurrentThreadAsMain();
+
   if (!handleCommandLine(argc, argv)) {
     return 1;
   }
@@ -384,51 +389,28 @@ int main(int argc, char *argv[]) {
     std::vector<CommandSource *> commandSources = {&unixSocketCommandSource,
                                                    &PromptCommandSource::get()};
 
-    bool isPaused = false;
-    while (!stop_signal) {
+    std::function<void()> afterCommand;
+    if (interactiveMode) {
+      // Re-activate the command prompt
+      afterCommand = [] { PromptCommandSource::get().activate(); };
+    }
+
+    CommandThread commandThread(vCanvas, controller, std::move(commandSources),
+                                std::move(afterCommand));
+
+    controller.start(!prodMode);
+    commandThread.start();
+
+    while (!stop_signal && !commandThread.isQuitRequested()) {
       CefDoMessageLoopWork();
 
-      for (CommandSource *cmdSource : commandSources) {
-        cmdSource->process();
-      }
+      controller.updateDebugWindow();
 
-      std::string cmdString;
-      CommandSource *cmdSource = nullptr;
-
-      for (auto it = commandSources.begin(); it != commandSources.end(); ++it) {
-        cmdSource = *it;
-        cmdString = cmdSource->consumeLatestCommand();
-        if (!cmdString.empty()) {
-          break;
-        }
-      }
-
-      if (!cmdString.empty() && cmdSource != nullptr) {
-        std::shared_ptr<spdlog::logger> cmdLogger =
-            cmdSource->getCommandOutputLogger();
-
-        bool isRunning = true;
-        nlohmann::json commandResult = ProcessCommand(
-            vCanvas, controller, cmdString, isPaused, isRunning, cmdLogger);
-        if (!commandResult.empty()) {
-          cmdLogger->info("result:\n{}", commandResult.dump(2));
-          cmdSource->handleResponse(commandResult);
-        }
-
-        if (!isRunning) {
-          break;
-        }
-
-        if (interactiveMode) {
-          // Re-activate the command prompt
-          PromptCommandSource::get().activate();
-        }
-      }
-
-      if (!isPaused) {
-        controller.frameExec(!prodMode);
-      }
+      MainThread::get().waitAndProcessTasks(MainLoopWaitTimeout);
     }
+
+    commandThread.stop();
+    controller.stop();
   }
 
   CefShutdown();

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <ctime>
 #include <optional>
+#include <spdlog/spdlog.h>
 
 EventQueue::EventQueue() = default;
 
@@ -41,6 +42,66 @@ Controller::Controller(VirtualCanvas &canvas,
   reinitializeCanvasEvents();
 }
 
+Controller::~Controller() { stop(); }
+
+void Controller::start(bool showDebugWindow) {
+  if (m_frameThread.joinable()) {
+    return;
+  }
+
+  m_debugWindowEnabled = showDebugWindow;
+  m_frameThread = std::jthread(
+      [this](std::stop_token stopToken) { frameThreadFunc(stopToken); });
+}
+
+void Controller::stop() {
+  if (!m_frameThread.joinable()) {
+    return;
+  }
+
+  m_frameThread.request_stop();
+  m_frameThread.join();
+}
+
+void Controller::frameThreadFunc(std::stop_token stopToken) {
+  spdlog::info("[Controller] frame thread started");
+
+  while (!stopToken.stop_requested()) {
+    if (m_isPaused) {
+      frameWait();
+      continue;
+    }
+
+    try {
+      frameExec();
+    } catch (const std::exception &e) {
+      spdlog::error("[Controller] exception while making frame: {}", e.what());
+    }
+  }
+
+  spdlog::info("[Controller] frame thread stopped");
+}
+
+void Controller::updateDebugWindow() {
+  if (!m_debugWindowEnabled) {
+    return;
+  }
+
+  cv::Mat frame;
+  {
+    std::lock_guard lock(m_debugFrameMutex);
+    if (!m_hasNewDebugFrame) {
+      return;
+    }
+    frame = std::move(m_debugFrame);
+    m_hasNewDebugFrame = false;
+  }
+
+  cv::namedWindow("Virtual Canvas", cv::WINDOW_NORMAL);
+  cv::imshow("Virtual Canvas", frame);
+  cv::waitKey(1);
+}
+
 void Controller::reinitializeCanvasEvents() {
   m_eventQueue.clear();
 
@@ -70,30 +131,38 @@ void Controller::frameWait() const {
   nanosleep(&wait, &wait_remaining);
 }
 
-void Controller::frameExec(bool showDebugWindow) {
+void Controller::frameExec() {
   redrawAll();
   frameWait();
 
-  auto now = std::chrono::system_clock::now();
+  cv::Mat pixelMatrix;
+  {
+    std::lock_guard lock(m_canvasMutex);
 
-  std::optional<Event> eventOpt;
-  while (eventOpt = m_eventQueue.tryPopEvent(now), eventOpt.has_value()) {
-    auto element = eventOpt->element;
-    element->acquireNextFrame();
+    auto now = std::chrono::system_clock::now();
+
+    std::optional<Event> eventOpt;
+    while (eventOpt = m_eventQueue.tryPopEvent(now), eventOpt.has_value()) {
+      auto element = eventOpt->element;
+      element->acquireNextFrame();
+    }
+
+    m_canvas.pushElementsToPixelMatrix();
+
+    // Copy so that the frame can be sent without holding the canvas lock.
+    pixelMatrix = m_canvas.getPixelMatrix().clone();
   }
 
-  m_canvas.pushElementsToPixelMatrix();
-
-  if (showDebugWindow) {
-    cv::namedWindow("Virtual Canvas", cv::WINDOW_NORMAL);
-    cv::imshow("Virtual Canvas", m_canvas.getPixelMatrix());
-    cv::waitKey(1);
+  if (m_debugWindowEnabled) {
+    std::lock_guard lock(m_debugFrameMutex);
+    m_debugFrame = pixelMatrix;
+    m_hasNewDebugFrame = true;
   }
 
-  setAllLEDs();
+  setAllLEDs(pixelMatrix);
 }
 
-void Controller::setAllLEDs() {
+void Controller::setAllLEDs(const cv::Mat &pixelMatrix) {
   if (!m_tcpServer || !m_clientConnInfo) {
     return;
   }
@@ -101,7 +170,7 @@ void Controller::setAllLEDs() {
   std::vector<std::pair<uint64_t, int>> conns;
   m_clientConnInfo->getAllConnected(conns);
   for (auto [addr, sock] : conns) {
-    m_tcpServer->set_leds(addr, sock, m_canvas);
+    m_tcpServer->set_leds(addr, sock, pixelMatrix);
   }
 }
 
