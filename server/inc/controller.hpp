@@ -50,7 +50,6 @@ public:
 class Controller {
   VirtualCanvas &m_canvas;
   std::shared_ptr<LEDTCPServer> m_tcpServer;
-  std::shared_ptr<const ClientConnInfo> m_clientConnInfo;
   EventQueue m_eventQueue;
   int64_t m_nsPerFrame;
 
@@ -124,14 +123,10 @@ private:
   void frameExec();
 
   /**
-   * Send a pixel matrix to the microcontroller clients.
+   * Send a pixel matrix to the microcontroller clients. The matrix must not be
+   * modified afterwards, since sender threads read it.
    */
   void setAllLEDs(const cv::Mat &pixelMatrix);
-
-  /**
-   * Send a re-draw message to all microcontroller clients.
-   */
-  void redrawAll();
 
   void frameWait() const;
 };
