@@ -34,6 +34,10 @@
 #include <unistd.h>
 #include <vector>
 
+#ifdef __APPLE__
+#include <wrapper/cef_library_loader.h>
+#endif
+
 namespace {
 
 volatile sig_atomic_t stop_signal = 0;
@@ -238,6 +242,20 @@ public:
 } // namespace
 
 int main(int argc, char *argv[]) {
+#ifdef __APPLE__
+  /**
+   * On macOS the CEF framework is loaded at runtime from the app bundle rather
+   * than being linked directly. This must happen before any CEF function is
+   * called.
+   */
+  CefScopedLibraryLoader cefLibraryLoader;
+  if (!cefLibraryLoader.LoadInMain()) {
+    std::cerr << "Failed to load the CEF framework. The server must be run "
+                 "from inside its app bundle.\n";
+    return 1;
+  }
+#endif
+
   CefMainArgs args(argc, argv);
 
   CefRefPtr app(new MyApp);
