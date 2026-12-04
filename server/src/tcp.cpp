@@ -15,6 +15,7 @@
 #include <poll.h>
 #include <ranges>
 #include <spdlog/spdlog.h>
+#include <string_view>
 #include <sys/socket.h>
 #include <thread>
 #include <unistd.h>
@@ -332,6 +333,44 @@ void LEDTCPServer::tcp_recv(int sock, void *data, int size) {
   }
 }
 
+/**
+ * Get the area of the canvas a matrix displays.
+ */
+static cv::Rect matrix_canvas_rect(const LEDMatrix &ledmat) {
+  int width = static_cast<int>(ledmat.spec->width);
+  int height = static_cast<int>(ledmat.spec->height);
+  // swap width and height if rotated +/-90 degrees
+  if (ledmat.pos.rot == Rotation::LEFT || ledmat.pos.rot == Rotation::RIGHT) {
+    std::swap(width, height);
+  }
+  return {static_cast<int>(ledmat.pos.x), static_cast<int>(ledmat.pos.y), width,
+          height};
+}
+
+static uint64_t hash_combine(uint64_t seed, uint64_t value) {
+  // 64-bit variant of boost::hash_combine.
+  return seed ^ (value + 0x9e3779b97f4a7c15ULL + (seed << 12) + (seed >> 4));
+}
+
+uint64_t LEDTCPServer::hashClientRegion(const Client &client,
+                                        const cv::Mat &pixelMatrix) {
+  uint64_t hash = 0;
+  for (const MatricesConnection &conn : client.matConnections) {
+    for (const std::shared_ptr<LEDMatrix> &ledmat : conn.matrices) {
+      const cv::Mat region = pixelMatrix(matrix_canvas_rect(*ledmat));
+      // The region's rows aren't contiguous in memory (it's a view into the
+      // full canvas), so hash it row by row.
+      const size_t row_bytes = region.cols * region.elemSize();
+      for (int row = 0; row < region.rows; ++row) {
+        const std::string_view bytes(
+            reinterpret_cast<const char *>(region.ptr(row)), row_bytes);
+        hash = hash_combine(hash, std::hash<std::string_view>{}(bytes));
+      }
+    }
+  }
+  return hash;
+}
+
 std::vector<uint8_t>
 LEDTCPServer::encodeSetLEDs(const Client &client,
                             const cv::Mat &pixelMatrix) const {
@@ -354,22 +393,16 @@ LEDTCPServer::encodeSetLEDs(const Client &client,
           reinterpret_cast<LEDsPixelData *>(
               new uint8_t[2 * sizeof(uint16_t) + pixel_array_size]));
 
-      uint32_t width = ledmat->spec->width;
-      uint32_t height = ledmat->spec->height;
-      // swap width and height if rotated +/-90 degrees
-      Rotation rot = ledmat->pos.rot;
-      if (rot == Rotation::LEFT || rot == Rotation::RIGHT) {
-        std::swap(width, height);
-      }
-      uint32_t x = ledmat->pos.x;
-      uint32_t y = ledmat->pos.y;
+      const cv::Rect rect = matrix_canvas_rect(*ledmat);
+      const uint32_t width = rect.width;
+      const Rotation rot = ledmat->pos.rot;
 
-      outMatrix->width = width;
-      outMatrix->height = height;
+      outMatrix->width = rect.width;
+      outMatrix->height = rect.height;
 
       uint8_t *pixel_buf = outMatrix->pixel_data;
 
-      cv::Mat sub_cvmat = pixelMatrix(cv::Rect(x, y, width, height)).clone();
+      cv::Mat sub_cvmat = pixelMatrix(rect).clone();
       sub_cvmat.convertTo(sub_cvmat, -1, m_brightnessPercent / 100.0);
 
       if (rot == Rotation::LEFT) {
@@ -436,8 +469,10 @@ void LEDTCPServer::submitFrame(const cv::Mat &pixelMatrix) {
 //
 
 ClientSender::ClientSender(const LEDTCPServer &server,
-                           std::shared_ptr<const Client> client, int socket)
+                           std::shared_ptr<const Client> client, int socket,
+                           Clock::duration resendInterval)
     : m_server(server), m_client(std::move(client)), m_socket(socket),
+      m_resendInterval(resendInterval),
       m_thread([this](std::stop_token stopToken) { threadFunc(stopToken); }) {}
 
 ClientSender::~ClientSender() {
@@ -456,6 +491,22 @@ void ClientSender::submitFrame(const cv::Mat &frame) {
   m_cv.notify_one();
 }
 
+bool ClientSender::takePendingFrame(cv::Mat &frame) {
+  std::lock_guard lock(m_mutex);
+  if (!m_hasPendingFrame) {
+    return false;
+  }
+  frame = std::move(m_pendingFrame);
+  m_pendingFrame = cv::Mat();
+  m_hasPendingFrame = false;
+  return true;
+}
+
+bool ClientSender::shouldSend(uint64_t hash) const {
+  return !m_lastSentHash.has_value() || *m_lastSentHash != hash ||
+         Clock::now() - m_lastSendTime >= m_resendInterval;
+}
+
 void ClientSender::threadFunc(std::stop_token stopToken) {
   while (!stopToken.stop_requested()) {
     {
@@ -465,23 +516,44 @@ void ClientSender::threadFunc(std::stop_token stopToken) {
       }
     }
 
-    // Wait for room in the socket before taking the frame, so that whatever
-    // frame is newest once the link is ready is the one that gets sent.
-    if (!waitWritable(stopToken)) {
-      break;
-    }
+    try {
+      cv::Mat frame;
+      takePendingFrame(frame);
+      uint64_t hash = LEDTCPServer::hashClientRegion(*m_client, frame);
 
-    cv::Mat frame;
-    {
-      std::lock_guard lock(m_mutex);
-      frame = std::move(m_pendingFrame);
-      m_pendingFrame = cv::Mat();
-      m_hasPendingFrame = false;
-    }
+      // Skip frames that look the same on this client as the last one sent.
+      // Checking before waiting for the socket means a static canvas costs
+      // nothing on the network.
+      if (!shouldSend(hash)) {
+        continue;
+      }
 
-    std::vector<uint8_t> msg = m_server.encodeSetLEDs(*m_client, frame);
-    if (!sendAll(stopToken, msg)) {
-      break;
+      if (!waitWritable(stopToken)) {
+        break;
+      }
+
+      // A newer frame may have arrived while waiting for room in the socket.
+      // If so, send that one instead (unless it turns out to be unchanged).
+      cv::Mat newer_frame;
+      if (takePendingFrame(newer_frame)) {
+        frame = std::move(newer_frame);
+        hash = LEDTCPServer::hashClientRegion(*m_client, frame);
+        if (!shouldSend(hash)) {
+          continue;
+        }
+      }
+
+      std::vector<uint8_t> msg = m_server.encodeSetLEDs(*m_client, frame);
+      if (!sendAll(stopToken, msg)) {
+        break;
+      }
+      m_lastSentHash = hash;
+      m_lastSendTime = Clock::now();
+    } catch (const std::exception &e) {
+      // E.g. a matrix that lies outside the canvas. Drop this frame, but keep
+      // the connection.
+      spdlog::error("[LEDTCPServer] failed to make frame for client: {}",
+                    e.what());
     }
   }
 }

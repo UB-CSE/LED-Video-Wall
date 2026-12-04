@@ -4,6 +4,7 @@
 #include "client.hpp"
 #include "protocol.hpp"
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <cstdio>
@@ -51,12 +52,30 @@ class LEDTCPServer;
  * slow link never builds up a backlog of stale frames, and one slow client
  * never holds up the others.
  *
+ * Frames are only sent when the client's part of the canvas has changed (going
+ * by a hash of its pixels), so a static canvas leaves the network idle and a
+ * change goes out straight away. An unchanged frame is still resent every
+ * resend interval, which repairs any glitches on the display and keeps the
+ * client's receive timeout from expiring.
+ *
  * The sender owns the socket and closes it when destroyed.
  */
 class ClientSender {
+public:
+  using Clock = std::chrono::steady_clock;
+
+  static constexpr Clock::duration DefaultResendInterval =
+      std::chrono::seconds(1);
+
+private:
   const LEDTCPServer &m_server;
   std::shared_ptr<const Client> m_client;
   int m_socket;
+  const Clock::duration m_resendInterval;
+
+  // Only used on the sender thread.
+  std::optional<uint64_t> m_lastSentHash;
+  Clock::time_point m_lastSendTime;
 
   std::mutex m_mutex;
   std::condition_variable_any m_cv;
@@ -69,13 +88,23 @@ class ClientSender {
   std::jthread m_thread;
 
   void threadFunc(std::stop_token stopToken);
+  bool takePendingFrame(cv::Mat &frame);
+  bool shouldSend(uint64_t hash) const;
   bool waitWritable(const std::stop_token &stopToken);
   bool sendAll(const std::stop_token &stopToken,
                const std::vector<uint8_t> &data);
 
 public:
+  /**
+   * @param server The server, used to encode frames.
+   * @param client The client to send to.
+   * @param socket The connected socket. The sender takes ownership of it.
+   * @param resendInterval How often to resend a frame even if it is
+   *                       unchanged.
+   */
   ClientSender(const LEDTCPServer &server, std::shared_ptr<const Client> client,
-               int socket);
+               int socket,
+               Clock::duration resendInterval = DefaultResendInterval);
   ~ClientSender();
 
   ClientSender(const ClientSender &) = delete;
@@ -146,6 +175,13 @@ public:
    */
   std::vector<uint8_t> encodeSetLEDs(const Client &client,
                                      const cv::Mat &pixelMatrix) const;
+
+  /**
+   * Hash the parts of the canvas a client is responsible for. If the hash is
+   * the same for two frames, they look the same on that client.
+   */
+  static uint64_t hashClientRegion(const Client &client,
+                                   const cv::Mat &pixelMatrix);
 };
 
 std::shared_ptr<LEDTCPServer>
