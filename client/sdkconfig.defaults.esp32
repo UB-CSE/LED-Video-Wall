@@ -1,0 +1,7 @@
+# ESP32 (WS2812B strips, no PSRAM)
+#
+# Frames for these clients are small (a few KB), so a moderate TCP receive
+# window is enough. It uses internal RAM only while data is waiting to be read.
+CONFIG_LWIP_TCP_WND_DEFAULT=16384
+# Recommended: window / MSS + 2.
+CONFIG_LWIP_TCP_RECVMBOX_SIZE=14

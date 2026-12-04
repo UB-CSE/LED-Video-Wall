@@ -1,0 +1,17 @@
+# ESP32-S3 (HUB75 panels, with PSRAM)
+#
+# A large TCP receive window lets the server keep frames flowing on networks
+# with a long round trip (the 5760-byte default allows ~8 fps for a 6-panel
+# client at 20 ms round trip), and lets TCP recover from lost packets with a
+# fast retransmit instead of waiting for a timeout.
+#
+# These buffers are allocated in PSRAM (CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP),
+# so they don't use internal RAM the HUB75 DMA buffers need. Don't raise the
+# static RX buffers or RX BA window here without checking free internal RAM
+# with 6 panels connected: they must be in internal RAM.
+CONFIG_LWIP_TCP_WND_DEFAULT=65534
+# Recommended: window / MSS + 2.
+CONFIG_LWIP_TCP_RECVMBOX_SIZE=64
+# Each received segment holds a dynamic RX buffer until the app reads it, so
+# allow enough for a full window.
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=64

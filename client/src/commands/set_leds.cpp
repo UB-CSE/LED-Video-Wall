@@ -11,7 +11,7 @@ extern ImageEncoding image_encoding;
 static const char *TAG = "SetLeds";
 
 int set_leds_batched(const SetLEDsBatchedMessage *msg) {
-  ESP_LOGI(TAG, "Handling set_leds_batched");
+  ESP_LOGD(TAG, "Handling set_leds_batched");
 
   if (msg == NULL) {
     ESP_LOGE(TAG, "Invalid set_leds_batched message (null)");

@@ -79,17 +79,13 @@ int set_config(const SetConfigMessage *msg) {
       continue;
     }
 
-    led_strip_config_t strip_config = {
-        .strip_gpio_num = gpio_pin,
-        .max_leds = num_leds,
-        // TODO: handle led_type field
-        .led_model = LED_MODEL_WS2812,
-        .color_component_format = LED_STRIP_COLOR_COMPONENT_FMT_GRB,
-        .flags =
-            {
-                .invert_out = false,
-            },
-    };
+    led_strip_config_t strip_config;
+    strip_config.strip_gpio_num = gpio_pin;
+    strip_config.max_leds = num_leds;
+    // TODO: handle led_type field
+    strip_config.led_model = LED_MODEL_WS2812;
+    strip_config.color_component_format = LED_STRIP_COLOR_COMPONENT_FMT_GRB;
+    strip_config.flags.invert_out = false;
 
     // TODO: check if dma is supported
     led_strip_rmt_config_t rmt_config = {
