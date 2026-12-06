@@ -71,7 +71,7 @@ public:
   MessageHeader tcp_recv_header(int socket);
   void tcp_recv(int socket, void *data, int size);
 
-  void set_leds(uint64_t addr, int client_socket, const VirtualCanvas &canvas);
+  void set_leds(uint64_t addr, int client_socket, const cv::Mat &pixelMatrix);
   void redraw(uint64_t addr, int client_socket);
 };
 

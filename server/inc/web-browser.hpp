@@ -6,6 +6,12 @@
 #include <span>
 #include <string_view>
 
+/**
+ * An offscreen CEF web browser.
+ *
+ * Methods may be called from any thread; work that must happen on the CEF UI
+ * thread is dispatched to the main thread (see MainThread::run()).
+ */
 class WebBrowser {
 public:
   WebBrowser(std::string_view url, unsigned int width, unsigned int height);

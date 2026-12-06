@@ -1,7 +1,8 @@
 #include "command.hpp"
 #include "canvas.hpp"
-#include "text-render.hpp"
 #include "encoding-util.hpp"
+#include "main-thread.hpp"
+#include "text-render.hpp"
 #include <cctype>
 #include <optional>
 #include <readline/history.h>
@@ -13,8 +14,7 @@
 
 #pragma region Command Argument Parsing
 
-std::optional<std::string>
-CommandParser::NextToken(std::string_view &input) {
+std::optional<std::string> CommandParser::NextToken(std::string_view &input) {
   const size_t length = input.size();
   size_t i = 0;
 
@@ -177,9 +177,11 @@ nlohmann::json doCanvasGetRegion(VirtualCanvas &vCanvas, Controller &controller,
   if (!args.empty()) {
     return BadInvocationResult;
   }
-  if (const MatrixConfig* matrixConfig = vCanvas.getMatrixConfig(); matrixConfig != nullptr) {
+  if (const MatrixConfig *matrixConfig = vCanvas.getMatrixConfig();
+      matrixConfig != nullptr) {
     nlohmann::json matricesJSON = matrixConfig->canvasRegionToJSON();
-    return CanvasGetRegionCommandResult(matricesJSON, matrixConfig->canvas_size);
+    return CanvasGetRegionCommandResult(matricesJSON,
+                                        matrixConfig->canvas_size);
   }
   return BadInvocationResult;
 }
@@ -1428,6 +1430,123 @@ void UnixSocketCommandSource::handleResponse(const nlohmann::json &response) {
       reinterpret_cast<const uint8_t *>(responseString.data()),
       responseString.size());
   m_channel.sendMessage(responseBuffer);
+}
+
+#pragma endregion
+
+#pragma region Command Thread
+
+namespace {
+
+constexpr std::chrono::milliseconds CommandThreadIdleSleep(1);
+constexpr std::chrono::milliseconds CommandThreadStopPollInterval(10);
+
+} // namespace
+
+CommandThread::CommandThread(VirtualCanvas &canvas, Controller &controller,
+                             std::vector<CommandSource *> sources,
+                             std::function<void()> afterCommand)
+    : m_canvas(canvas), m_controller(controller), m_sources(std::move(sources)),
+      m_afterCommand(std::move(afterCommand)) {}
+
+CommandThread::~CommandThread() { stop(); }
+
+void CommandThread::start() {
+  if (m_thread.joinable()) {
+    return;
+  }
+
+  m_hasExited = false;
+  m_thread = std::jthread(
+      [this](std::stop_token stopToken) { threadFunc(stopToken); });
+}
+
+void CommandThread::stop() {
+  if (!m_thread.joinable()) {
+    return;
+  }
+
+  m_thread.request_stop();
+
+  // The command thread may be waiting on a main thread task, so keep processing
+  // them until it exits.
+  if (MainThread::get().isCurrent()) {
+    while (!m_hasExited) {
+      MainThread::get().waitAndProcessTasks(CommandThreadStopPollInterval);
+    }
+  }
+
+  m_thread.join();
+}
+
+void CommandThread::threadFunc(std::stop_token stopToken) {
+  spdlog::info("[Command] command thread started");
+
+  while (!stopToken.stop_requested() && !m_isQuitRequested) {
+    bool didCommand = false;
+    try {
+      didCommand = processNextCommand();
+    } catch (const std::exception &e) {
+      spdlog::error("[Command] exception while processing command: {}",
+                    e.what());
+    }
+
+    if (!didCommand) {
+      std::this_thread::sleep_for(CommandThreadIdleSleep);
+    }
+  }
+
+  spdlog::info("[Command] command thread stopped");
+  m_hasExited = true;
+}
+
+bool CommandThread::processNextCommand() {
+  for (CommandSource *cmdSource : m_sources) {
+    cmdSource->process();
+  }
+
+  std::string cmdString;
+  CommandSource *cmdSource = nullptr;
+  for (CommandSource *source : m_sources) {
+    cmdString = source->consumeLatestCommand();
+    if (!cmdString.empty()) {
+      cmdSource = source;
+      break;
+    }
+  }
+
+  if (cmdSource == nullptr) {
+    return false;
+  }
+
+  std::shared_ptr<spdlog::logger> cmdLogger =
+      cmdSource->getCommandOutputLogger();
+
+  bool isRunning = true;
+  nlohmann::json commandResult;
+  {
+    auto canvasLock = m_controller.lock();
+
+    bool isPaused = m_controller.isPaused();
+    commandResult = ProcessCommand(m_canvas, m_controller, cmdString, isPaused,
+                                   isRunning, cmdLogger);
+    m_controller.setPaused(isPaused);
+  }
+
+  if (!commandResult.empty()) {
+    cmdLogger->info("result:\n{}", commandResult.dump(2));
+    cmdSource->handleResponse(commandResult);
+  }
+
+  if (!isRunning) {
+    m_isQuitRequested = true;
+  }
+
+  if (m_afterCommand) {
+    m_afterCommand();
+  }
+
+  return true;
 }
 
 #pragma endregion
