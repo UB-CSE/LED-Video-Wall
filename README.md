@@ -10,7 +10,7 @@ This project is composed of four main parts (and a bonus):
 
 * **LED Video Wall** (LEDVW) **server** (C++, located in `server` directory)
 * **Microcontroller client** (C++, `client`)
-* **Web server** (Python, Flask, `web/web-server`)
+* **Web server** (Go, Gin, `web/web-server`)
 * **Web client** (TypeScript, React, `web/LED-Wall-Website`)
 * (Bonus) **Check-in server** (Python, Flask, `check-in`)
 
@@ -24,7 +24,7 @@ The web server acts as a bridge between the LEDVW server and the web client, all
 
 The check-in server speeds up development by allowing the microcontroller clients to quickly change which LEDVW server they connect to without recompiling and flashing the software.
 
-Each part of the project has a more detailed README.md with information and installation instructions in its directory.
+See the [Developer Getting Started Guide](docs/Developer%20Getting%20Started%20Guide.md) for more information and installation instructions.
 
 ## Contributors
 
@@ -33,5 +33,7 @@ Each part of the project has a more detailed README.md with information and inst
 **Fall 2025**: Jacob Bemis, Isaac Loc, Jason Lu, Torin Sheahen
 
 **Spring 2026**: Connor Foster, Kevin Greegary, Md Hussain, Peter Lilley, Yasen Yanchev
+
+**Fall 2026**: Peter Lilley
 
 **Project Manager**: Nicholas Myers

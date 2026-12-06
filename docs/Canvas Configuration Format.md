@@ -29,7 +29,7 @@ The `type` property specifies the element's type:
 - [`carousel`](#carousel)
 - [`video`](#video)
 - [`rtmp`](#rtmp)
-- [`web-browser`](#web+browser)
+- [`web-browser`](#web-browser)
 - [`text`](#text)
 
 #### Image
