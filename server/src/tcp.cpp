@@ -153,14 +153,14 @@ create_server(uint32_t addr, uint16_t port,
     return nullptr;
   }
 
-  return std::make_shared<LEDTCPServer>(addr, port, server_socket, clients,
+  return std::make_shared<LEDTCPServer>(port, server_socket, clients,
                                         brightness_percent, image_encoding);
 }
 
-LEDTCPServer::LEDTCPServer(uint32_t addr, uint16_t port, int sock,
+LEDTCPServer::LEDTCPServer(uint16_t port, int sock,
                            const std::vector<std::shared_ptr<Client>> &clients,
                            float brightnessPercent, ImageEncoding imageEncoding)
-    : m_addr(addr), m_port(port), m_socket(sock),
+    : m_port(port), m_socket(sock),
       m_connInfo(std::make_shared<ClientConnInfo>(clients)),
       m_brightnessPercent(brightnessPercent), m_imageEncoding(imageEncoding) {
 
