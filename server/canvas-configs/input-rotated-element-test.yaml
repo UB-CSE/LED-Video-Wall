@@ -1,0 +1,52 @@
+settings:
+  gamma: 1.05
+elements:
+  elem1:
+    order: 0
+    type: video
+    filepath: alan/alan_ca_4_64x64.mp4
+    framerate: 30
+    location:
+      - 0
+      - 0
+    rotation: 180
+    size:
+      width: 64
+      height: 64
+  elem2:
+    order: 1
+    type: image
+    filepath: e56da368b3a426ecc849075c4cbaa4e5ebda6fd6ee62cf2510fa37b2c7f99cdd.jpg
+    location:
+      - 40
+      - 10
+    rotation: 30
+    size:
+      width: 20
+      height: 20
+  elem3:
+    order: 2
+    type: rtmp
+    stream-name: test
+    framerate: 60
+    location:
+      - 0
+      - 44
+    rotation: -45
+    size:
+      width: 20
+      height: 20
+  elem4:
+    order: 3
+    type: text
+    text: Hello
+    font-path: Lobster-Regular.ttf
+    font-size: 24
+    color: "#0025ff"
+    location:
+      - 19
+      - 35
+    rotation: -21.36
+    size:
+      width: 55
+      height: 24

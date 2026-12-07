@@ -1,0 +1,230 @@
+settings:
+  ignore-bounds-checks: true
+
+  #ns-per-frame: 100000000 # 10 fps
+  # ns-per-frame: 66666666 # 15 fps
+  #ns-per-frame: 50000000 # 20 fps
+  ns-per-frame: 40000000 # 25 fps
+  # ns-per-frame: 33333333 # 30 fps
+  # ns-per-frame: 25000000 # 40 fps
+  #ns-per-frame: 16666667 # 60fps
+
+  ledvw-port: 7071
+  rtmp-port: 1936
+
+  brightness-percent: 100
+  image-encoding: yuv420
+
+matrix-specs:
+  "p3:64x64":
+    power-limit-amps: 5.0
+    dimensions:
+      width: 64
+      height: 64
+
+matrices:
+  # ROW 1
+  mat_p3_r1_1:
+    spec: "p3:64x64"
+    pos: [96,0]
+    rot: up
+  mat_p3_r1_2:
+    spec: "p3:64x64"
+    pos: [160,0]
+    rot: up
+  mat_p3_r1_3:
+    spec: "p3:64x64"
+    pos: [224,0]
+    rot: up
+
+  # ROW 2
+  mat_p3_r2_1:
+    spec: "p3:64x64"
+    pos: [32,64]
+    rot: up
+  mat_p3_r2_2:
+    spec: "p3:64x64"
+    pos: [96,64]
+    rot: up
+  mat_p3_r2_3:
+    spec: "p3:64x64"
+    pos: [160,64]
+    rot: up
+  mat_p3_r2_4:
+    spec: "p3:64x64"
+    pos: [224,64]
+    rot: up
+  mat_p3_r2_5:
+    spec: "p3:64x64"
+    pos: [288,64]
+    rot: up
+
+  # ROW 3
+  mat_p3_r3_1:
+    spec: "p3:64x64"
+    pos: [0,128]
+    rot: up
+  mat_p3_r3_2:
+    spec: "p3:64x64"
+    pos: [64,128]
+    rot: up
+  mat_p3_r3_3:
+    spec: "p3:64x64"
+    pos: [128,128]
+    rot: up
+  mat_p3_r3_4:
+    spec: "p3:64x64"
+    pos: [192,128]
+    rot: up
+  mat_p3_r3_5:
+    spec: "p3:64x64"
+    pos: [256,128]
+    rot: up
+  mat_p3_r3_6:
+    spec: "p3:64x64"
+    pos: [320,128]
+    rot: up
+
+  # ROW 4
+  mat_p3_r4_1:
+    spec: "p3:64x64"
+    pos: [0,192]
+    rot: up
+  mat_p3_r4_2:
+    spec: "p3:64x64"
+    pos: [64,192]
+    rot: up
+  mat_p3_r4_3:
+    spec: "p3:64x64"
+    pos: [128,192]
+    rot: up
+  mat_p3_r4_4:
+    spec: "p3:64x64"
+    pos: [192,192]
+    rot: up
+  mat_p3_r4_5:
+    spec: "p3:64x64"
+    pos: [256,192]
+    rot: up
+  mat_p3_r4_6:
+    spec: "p3:64x64"
+    pos: [320,192]
+    rot: up
+
+  # ROW 5
+  mat_p3_r5_1:
+    spec: "p3:64x64"
+    pos: [32,256]
+    rot: up
+  mat_p3_r5_2:
+    spec: "p3:64x64"
+    pos: [96,256]
+    rot: up
+  mat_p3_r5_3:
+    spec: "p3:64x64"
+    pos: [160,256]
+    rot: up
+  mat_p3_r5_4:
+    spec: "p3:64x64"
+    pos: [224,256]
+    rot: up
+  mat_p3_r5_5:
+    spec: "p3:64x64"
+    pos: [288,256]
+    rot: up
+
+  # ROW 6
+  mat_p3_r6_1:
+    spec: "p3:64x64"
+    pos: [96,320]
+    rot: up
+  mat_p3_r6_2:
+    spec: "p3:64x64"
+    pos: [160,320]
+    rot: up
+  mat_p3_r6_3:
+    spec: "p3:64x64"
+    pos: [224,320]
+    rot: up
+  
+clients:
+  # ROW 1
+  D8-85-AC-94-8A-C0:
+    matrix-connections:
+      - pin: -1
+        matrices: [mat_p3_r1_1]
+      - pin: -2
+        matrices: [mat_p3_r1_2]
+      - pin: -3
+        matrices: [mat_p3_r1_3]
+
+  # ROW 2
+  28-37-2F-EC-E8-CC:
+    matrix-connections:
+      - pin: -1
+        matrices: [mat_p3_r2_1]
+      - pin: -2
+        matrices: [mat_p3_r2_2]
+      - pin: -3
+        matrices: [mat_p3_r2_3]
+      - pin: -4
+        matrices: [mat_p3_r2_4]
+      - pin: -5
+        matrices: [mat_p3_r2_5]
+
+  # ROW 3
+  D8-85-AC-89-56-6C:
+    matrix-connections:
+      - pin: -1
+        matrices: [mat_p3_r3_1]
+      - pin: -2
+        matrices: [mat_p3_r3_2]
+      - pin: -3
+        matrices: [mat_p3_r3_3]
+      - pin: -4
+        matrices: [mat_p3_r3_4]
+      - pin: -5
+        matrices: [mat_p3_r3_5]
+      - pin: -6
+        matrices: [mat_p3_r3_6]
+
+  # ROW 4
+  D8-85-AC-9A-9E-CC:
+    matrix-connections:
+      - pin: -1
+        matrices: [mat_p3_r4_1]
+      - pin: -2
+        matrices: [mat_p3_r4_2]
+      - pin: -3
+        matrices: [mat_p3_r4_3]
+      - pin: -4
+        matrices: [mat_p3_r4_4]
+      - pin: -5
+        matrices: [mat_p3_r4_5]
+      - pin: -6
+        matrices: [mat_p3_r4_6]
+
+  # ROW 5
+  D8-85-AC-9A-9D-E0:
+    matrix-connections:
+      - pin: -1
+        matrices: [mat_p3_r5_1]
+      - pin: -2
+        matrices: [mat_p3_r5_2]
+      - pin: -3
+        matrices: [mat_p3_r5_3]
+      - pin: -4
+        matrices: [mat_p3_r5_4]
+      - pin: -5
+        matrices: [mat_p3_r5_5]
+
+  # ROW 6
+  D8-85-AC-94-AB-FC:
+    matrix-connections:
+      - pin: -1
+        matrices: [mat_p3_r6_1]
+      - pin: -2
+        matrices: [mat_p3_r6_2]
+      - pin: -3
+        matrices: [mat_p3_r6_3]
+

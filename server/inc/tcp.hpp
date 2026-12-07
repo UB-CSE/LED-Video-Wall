@@ -1,68 +1,81 @@
-#ifndef TCP_H
-#define TCP_H
+#pragma once
 
+#include "canvas.hpp"
+#include "client.hpp"
+#include "protocol.hpp"
 #include <cstdint>
 #include <cstdio>
 #include <iostream>
 #include <iterator>
-#include <string.h>
+#include <memory>
+#include <netdb.h>
 #include <netinet/in.h>
+#include <optional>
+#include <set>
+#include <string.h>
 #include <string>
 #include <sys/socket.h>
-#include <netdb.h>
-#include <unistd.h> // for close
-#include <vector>
-#include <set>
 #include <thread>
-#include "canvas.hpp"
-#include "client.hpp"
-#include "protocol.hpp"
+#include <unistd.h> // for close
+#include <unordered_map>
+#include <vector>
 
 class ClientConnInfo {
+  mutable std::mutex m_mut;
+  std::map<uint64_t, int> m_connected;
+  std::set<uint64_t> m_disconnected;
+
+  friend class LEDTCPServer;
+
 public:
-    std::mutex mut;
-    std::map<const Client*, int> connected;
-    std::set<const Client*> disconnected;
+  explicit ClientConnInfo(const std::vector<std::shared_ptr<Client>> &clients);
 
-    ClientConnInfo(std::vector<Client*> clients);
-
-    void setConnected(const Client* c, int socket);
-    std::optional<int> getSocket(const Client* c);
-    void getAllConnected(std::vector<std::pair<const Client*, int>>& v);
-    void getAllDisconnected(std::vector<const Client*>& v);
-    void setDisconnected(const Client* c);
-    bool isConnected(const Client* c);
+  void setConnected(uint64_t addr, int socket);
+  std::optional<int> getSocket(uint64_t addr) const;
+  void getAllConnected(std::vector<std::pair<uint64_t, int>> &v) const;
+  void getAllDisconnected(std::vector<uint64_t> &v) const;
+  void setDisconnected(uint64_t addr);
+  bool isConnected(uint64_t addr) const;
 };
 
 class LEDTCPServer {
+  uint16_t m_port;
+  int m_socket;
+  std::shared_ptr<ClientConnInfo> m_connInfo;
+  std::thread m_connHandling;
+  bool m_isRunning = false;
+
+  std::unordered_map<uint64_t, std::shared_ptr<const Client>> m_clients;
+
+  void handle_conns();
+
+  float m_brightnessPercent;
+  ImageEncoding m_imageEncoding;
+
 public:
-    uint32_t addr;
-    uint16_t port;
-    int socket;
-    ClientConnInfo* conn_info;
-    std::thread* conn_handling;
+  LEDTCPServer(uint16_t port, int socket,
+               const std::vector<std::shared_ptr<Client>> &clients,
+               float brightness_percent, ImageEncoding image_encoding);
+  ~LEDTCPServer();
 
-    LEDTCPServer(uint32_t addr,
-                 uint16_t port,
-                 int socket,
-                 std::vector<Client*> clients,
-                 void(*handle_conns)(int socket, LEDTCPServer* server));
+  LEDTCPServer(const LEDTCPServer &) = delete;
+  LEDTCPServer &operator=(const LEDTCPServer &) = delete;
 
-    void start();
+  std::shared_ptr<const ClientConnInfo> getConnInfo() const {
+    return m_connInfo;
+  }
 
-    void tcp_send(const Client* c, int socket, void* data, int size);
-    MessageHeader tcp_recv_header(int socket);
-    void tcp_recv(int socket, void* data, int size);
+  void start();
 
-    void set_leds(const Client* c,
-                  int client_socket,
-                  VirtualCanvas canvas);
-    void redraw(const Client* c, int client_socket);
+  void tcp_send(uint64_t addr, int socket, void *data, int size);
+  MessageHeader tcp_recv_header(int socket);
+  void tcp_recv(int socket, void *data, int size);
+
+  void set_leds(uint64_t addr, int client_socket, const VirtualCanvas &canvas);
+  void redraw(uint64_t addr, int client_socket);
 };
 
-std::optional<LEDTCPServer> create_server(uint32_t addr,
-                                          uint16_t start_port,
-                                          uint16_t end_port,
-                                          std::vector<Client*> clients);
-
-#endif
+std::shared_ptr<LEDTCPServer>
+create_server(uint32_t addr, uint16_t port,
+              const std::vector<std::shared_ptr<Client>> &clients,
+              float brightness_percent, ImageEncoding image_encoding);
