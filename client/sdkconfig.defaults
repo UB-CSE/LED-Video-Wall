@@ -1,0 +1,3 @@
+# Settings applied whenever sdkconfig is regenerated (for example by
+# `idf.py set-target`). Values that differ between microcontrollers are in
+# sdkconfig.defaults.<target>, which ESP-IDF only loads if this file exists.

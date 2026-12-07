@@ -32,7 +32,7 @@ IRAM_ATTR static void redraw_task(void *) {
 }
 
 int redraw(const RedrawMessage *msg) {
-  ESP_LOGI(TAG, "Handling redraw");
+  ESP_LOGD(TAG, "Handling redraw");
 
   if (msg == NULL) {
     ESP_LOGW(TAG, "Invalid redraw message (null)");
