@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.25)
+cmake_minimum_required(VERSION 3.26)
 
 if ("${CMAKE_SOURCE_DIR}" STREQUAL "${CMAKE_BINARY_DIR}")
     message(FATAL_ERROR "In-source builds are not allowed.")
@@ -29,6 +29,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 ### Project ###
 
 project(LEDWallServer)
+
 add_library(${PROJECT_NAME})
 
 # compile_commands.json for IDEs
@@ -36,9 +37,25 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 ### Platform ###
 
-if (NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(BUILD_PLATFORM "linux")
+    set(TARGET_ARCH "${CMAKE_SYSTEM_PROCESSOR}")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    set(BUILD_PLATFORM "macos")
+
+    if(NOT CMAKE_OSX_ARCHITECTURES)
+        set(CMAKE_OSX_ARCHITECTURES "${CMAKE_HOST_SYSTEM_PROCESSOR}")
+    endif()
+    list(LENGTH CMAKE_OSX_ARCHITECTURES OSX_ARCH_COUNT)
+    if(OSX_ARCH_COUNT GREATER 1)
+        message(FATAL_ERROR "Universal builds are not supported, set CMAKE_OSX_ARCHITECTURES to a single architecture")
+    endif()
+    set(TARGET_ARCH "${CMAKE_OSX_ARCHITECTURES}")
+else()
     message(FATAL_ERROR "Unsupported platform ${CMAKE_SYSTEM_NAME}")
-endif ()
+endif()
+
+message(STATUS "Target: ${BUILD_PLATFORM} ${TARGET_ARCH}")
 
 ### Sources ###
 
@@ -53,7 +70,7 @@ include(FetchContent)
 find_package(PkgConfig REQUIRED)
 
 # opencv4
-pkg_check_modules(OpenCV REQUIRED opencv4)
+pkg_search_module(OpenCV REQUIRED opencv4 opencv5)
 target_include_directories(${PROJECT_NAME} SYSTEM PUBLIC ${OpenCV_INCLUDE_DIRS})
 target_link_directories(${PROJECT_NAME} PUBLIC ${OpenCV_LIBRARY_DIRS})
 target_link_libraries(${PROJECT_NAME} ${OpenCV_LIBRARIES})
@@ -130,22 +147,28 @@ target_link_libraries(${PROJECT_NAME} spdlog::spdlog)
 
 set(CEF_VERSION "146.0.9+g3ca6a87+chromium-146.0.7680.165")
 
-set(CEF_DOWNLOAD_PLATFORM "linux")
+set(CEF_DOWNLOAD_PLATFORM ${BUILD_PLATFORM})
 
-# CEF has a bug where it improperly sets PROJECT_ARCH on arm, so set it correctly beforehand here.
-if (("${CMAKE_SYSTEM_PROCESSOR}" STREQUAL "arm64") OR
-    ("${CMAKE_SYSTEM_PROCESSOR}" STREQUAL "aarch64") OR
-    ("${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}" STREQUAL "ARM64"))
-    set(PROJECT_ARCH "arm64")
+if(TARGET_ARCH MATCHES "^(arm64|aarch64|ARM64)$")
+    set(PROJECT_ARCH "arm64") # PROJECT_ARCH is read by CEF's CMake. CEF has a bug where it improperly sets PROJECT_ARCH on arm, so set it correctly beforehand here.
     set(CEF_DOWNLOAD_ARCH "arm64")
-    set(CEF_DOWNLOAD_MD5_HASH "c4f5d1f90ba5292fa7208b87344f3912")
-elseif (CMAKE_SIZEOF_VOID_P MATCHES 8)
+    if(BUILD_PLATFORM STREQUAL "linux")
+        set(CEF_DOWNLOAD_MD5_HASH "c4f5d1f90ba5292fa7208b87344f3912")
+    else()
+        set(CEF_DOWNLOAD_MD5_HASH "44cefcfbb095cbc6ee00395f96bdfa0b")
+    endif()
+elseif(TARGET_ARCH MATCHES "^(x86_64|AMD64|amd64)$")
     set(PROJECT_ARCH "x86_64")
-    set(CEF_DOWNLOAD_ARCH "64")
-    set(CEF_DOWNLOAD_MD5_HASH "7b64fb91de6a5645a6dff00308a64b5b")
-else ()
-    message(FATAL_ERROR "Unsupported architecture ${CMAKE_SYSTEM_PROCESSOR}")
-endif ()
+    if(BUILD_PLATFORM STREQUAL "linux")
+        set(CEF_DOWNLOAD_ARCH "64")
+        set(CEF_DOWNLOAD_MD5_HASH "7b64fb91de6a5645a6dff00308a64b5b")
+    else()
+        set(CEF_DOWNLOAD_ARCH "x64")
+        set(CEF_DOWNLOAD_MD5_HASH "c2b13feb0866c4effbb9f0e1b81dbadd")
+    endif()
+else()
+    message(FATAL_ERROR "Unsupported architecture ${TARGET_ARCH}")
+endif()
 
 set(CEF_BUILD_NAME "cef_binary_${CEF_VERSION}_${CEF_DOWNLOAD_PLATFORM}${CEF_DOWNLOAD_ARCH}_minimal")
 set(CEF_DOWNLOAD_FILE "${CEF_BUILD_NAME}.tar.bz2")
@@ -163,17 +186,23 @@ FetchContent_MakeAvailable(cef)
 set(CEF_DIR "${cef_SOURCE_DIR}/")
 set(CEF_RESOURCES_DIR "${CEF_DIR}/Resources/")
 set(CEF_RELEASE_DIR "${CEF_DIR}/Release/")
-set(CEF_RELEASE_DIR "${CEF_DIR}/Release/")
 set(CEF_INCLUDE_DIR "${CEF_DIR}/include/")
 
-# !!Important!!
-# Resources must be in the same directory as the CEF library or else you'll get this very cryptic error followed by a hard crash:
-# [0830/190409.395581:ERROR:base/i18n/icu_util.cc:232] Invalid file descriptor to ICU data received.
-file(COPY ${CEF_RESOURCES_DIR} DESTINATION ${CEF_RELEASE_DIR})
+if(BUILD_PLATFORM STREQUAL "linux")
+    # !!Important!!
+    # Resources must be in the same directory as the CEF library or else you'll get this very cryptic error followed by a hard crash:
+    # [0830/190409.395581:ERROR:base/i18n/icu_util.cc:232] Invalid file descriptor to ICU data received.
+    file(COPY ${CEF_RESOURCES_DIR} DESTINATION ${CEF_RELEASE_DIR})
 
-# Prebuilt libs exist here
-target_link_directories(${PROJECT_NAME} PUBLIC ${CEF_RELEASE_DIR})
-target_link_libraries(${PROJECT_NAME} cef libcef_dll_wrapper)
+    # Prebuilt libs exist here
+    target_link_directories(${PROJECT_NAME} PUBLIC ${CEF_RELEASE_DIR})
+    target_link_libraries(${PROJECT_NAME} cef libcef_dll_wrapper)
+else()
+    # On macOS the CEF framework is not linked. libcef_dll_wrapper contains stubs that are bound when the framework
+    # is loaded at runtime with CefScopedLibraryLoader (a requirement of the macOS sandbox). The framework and its
+    # resources get copied into the app bundle (see below).
+    target_link_libraries(${PROJECT_NAME} libcef_dll_wrapper "-framework AppKit" "-framework Cocoa" "-framework IOSurface")
+endif()
 
 target_include_directories(${PROJECT_NAME} SYSTEM PUBLIC ${CEF_INCLUDE_DIR})
 target_include_directories(${PROJECT_NAME} SYSTEM PUBLIC ${CEF_DIR}) # INSANE decision by CEF authors to include headers relative to base dir.
@@ -194,10 +223,14 @@ target_compile_options(${PROJECT_NAME} PUBLIC
 
 ### Build executable ###
 
-add_executable(led-wall-server src/main.cpp)
-target_link_libraries(led-wall-server ${PROJECT_NAME})
+if(BUILD_PLATFORM STREQUAL "linux")
+    add_executable(led-wall-server src/main.cpp)
+    target_link_libraries(led-wall-server ${PROJECT_NAME})
+else()
+    include(cmake/macos-bundle.cmake)
+endif()
 
-if (BUILD_CMD_TESTER)
+if(BUILD_CMD_TESTER)
     set(CMD_TESTER_NAME led-wall-server-cmd-tester)
 
     file(GLOB_RECURSE CMD_TESTER_SOURCES cmd-tester/*.cpp)
@@ -207,7 +240,7 @@ if (BUILD_CMD_TESTER)
 endif()
 
 ### Tests ###
-if (BUILD_TESTS)
+if(BUILD_TESTS)
     FetchContent_Declare(
             googletest
             GIT_REPOSITORY https://github.com/google/googletest.git
@@ -236,4 +269,4 @@ if (BUILD_TESTS)
 
     target_link_libraries(${TESTS_NAME} GTest::gtest_main GTest::gmock_main)
     gtest_discover_tests(${TESTS_NAME})
-endif ()
+endif()

@@ -39,3 +39,6 @@ cef-caches/
 # IDEs
 .idea/
 .vscode/
+
+# Built web server executable
+/LEDVW_WebServer

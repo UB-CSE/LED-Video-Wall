@@ -6,7 +6,7 @@ See example matrix configuration YAML files in the `server/matrix-configs` direc
 
 The YAML is broken up into four parts:
 - [`settings`](#settings)
-- [`matrix-specs`](#matrix+specs)
+- [`matrix-specs`](#matrix-specs)
 - [`matrices`](#matrices)
 - [`clients`](#clients)
 
@@ -47,7 +47,7 @@ Labeled `matrices` in the YAML file, this section lists the position and orienta
 
 Each matrix must be given the following:
 - A unique ID
-- `spec`: The name of the matrix spec defined in [`matrix-specs`](#matrix+specs)
+- `spec`: The name of the matrix spec defined in [`matrix-specs`](#matrix-specs)
 - `pos`: The X, Y pixel location of the top-left corner of the matrix on the video wall
 - `rot`: The rotation of the matrix: `up`, `down`, `left`, or `right`
 

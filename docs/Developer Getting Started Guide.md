@@ -1,10 +1,10 @@
 # Developer Getting Started Guide
 
 The LED Video Wall project is divided into four major components:
-- [LEDVW Server](#ledvw+server)
-- [Microcontroller Client](#microcontroller+client)
-- [Web Server](#web+server)
-- [Web Client](#web+client)
+- [LEDVW Server](#ledvw-server)
+- [Microcontroller Client](#microcontroller-client)
+- [Web Server](#web-server)
+- [Web Client](#web-client)
 
 ## LEDVW Server
 
@@ -17,11 +17,11 @@ The LED Video Wall project is divided into four major components:
 
 ### Local Installation
 
-Linux is the only supported OS for the server.  If you are using Windows, install and use [WSL](https://learn.microsoft.com/en-us/windows/wsl/install) for development work. If you are using macOS, set up a Linux VM with VMWare Fusion (or other) or install [Asahi](https://asahilinux.org/) on your machine (if supported).
+The server can be built on Linux and macOS (Apple silicon or Intel). If you are using Windows, install and use [WSL](https://learn.microsoft.com/en-us/windows/wsl/install) for development work.
 
 #### 1. Install dependencies
 
-Ubuntu/Debian:
+##### Ubuntu/Debian
 
 ```bash
 sudo apt install -y git \
@@ -35,6 +35,21 @@ sudo apt install -y git \
 ```
 
 Note: Verify that your C++ compiler supports C++20 by running `g++ --version`. If it is lower than version 16, install the `g++-16` package and use that compiler instead.
+
+##### macOS
+
+Install Apple's command line tools, which include the compiler and Git:
+
+```bash
+xcode-select --install
+```
+
+Then install the remaining dependencies with [Homebrew](https://brew.sh):
+
+```bash
+brew install cmake pkgconf opencv freetype ffmpeg rtmpdump readline
+```
+
 #### 2. Navigate to the `server` directory
 
 #### 3. Configure the CMake project.
@@ -64,6 +79,8 @@ The first time you compile will take a few minutes to build all the third-party 
 
 The resulting server program executable will be located at `build/led-wall-server`
 
+On macOS, CEF requires the server to run from an app bundle, so the actual program is inside `build/led-wall-server.app`. `build/led-wall-server` is a small script that launches it, so the commands in this guide are the same on both platforms. Don't move the script away from the app bundle.
+
 ### Running the Server
 
 Start the server like so:
@@ -79,7 +96,7 @@ The following command-line arguments are also supported:
 - `--interactive` : Show a command prompt for interacting with the canvas.
 - `--rtmp-tls-cert` and `--rtmp-tls-key` : Enable RTMP TLS with a cert and key file.
 
-##### CEF Permissions Issue
+##### CEF Permissions Issue (Linux only)
 
 If you see the following error on start up:
 ```
@@ -209,17 +226,52 @@ $ idf.py build flash monitor
 ### Local Installation
 
 On Windows, do this in [WSL](https://learn.microsoft.com/en-us/windows/wsl/install).
-#### 1. Navigate to the `web/web-server` directory
-#### 2. Download Dependencies
+#### 1. Build the LEDVW server
+The web server launches the LEDVW server program, so [build it](#ledvw-server) first.
+
+#### 2. Install Go
+See `go.mod` for the required version.
+- macOS: `brew install go`
+- Ubuntu/Debian: `sudo apt install golang-go`
+
+#### 3. Navigate to the `web/web-server` directory
+#### 4. Download Dependencies
 ```
 go mod download
 ```
 
+#### 5. Create the `.env` file
+The web server is configured with environment variables, which it reads from a file named `.env` in the directory you run it from. Start from the example file:
+```bash
+cp .env.example .env
+```
+
+Then fill in each path. This example uses the files in this repository:
+```bash
+LEDVW_SERVER_EXE_PATH=/path/to/LED-Video-Wall/server/build/led-wall-server
+LEDVW_LOGS_DIR=/path/to/LED-Video-Wall/web/web-server/logs
+LEDVW_MATRIX_CONFIGS_DIR=/path/to/LED-Video-Wall/server/matrix-configs
+LEDVW_USER_CANVAS_CONFIGS_DIR=/path/to/LED-Video-Wall/server/canvas-configs
+LEDVW_USER_RESOURCE_UPLOADS_DIR=/path/to/LED-Video-Wall/server/images
+LEDVW_FONTS_DIR=/path/to/LED-Video-Wall/server/ttf
+```
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `LEDVW_SERVER_EXE_PATH` | Yes | The LEDVW server executable. |
+| `LEDVW_LOGS_DIR` | Yes | Where LEDVW servers save their log files. Created if it does not exist. |
+| `LEDVW_MATRIX_CONFIGS_DIR` | Yes | Contains a [matrix config](Matrix%20Configuration%20Format.md) file for each video wall. A wall's name is its file name without `.yaml`. |
+| `LEDVW_USER_CANVAS_CONFIGS_DIR` | Yes | Where [canvas configs](Canvas%20Configuration%20Format.md) are loaded from and saved to. |
+| `LEDVW_USER_RESOURCE_UPLOADS_DIR` | Yes | Where images and other canvas resources are loaded from. Uploaded images are saved here. |
+| `LEDVW_FONTS_DIR` | Yes | Contains the `.ttf` fonts available to text elements. |
+| `LEDVW_DISABLE_GPU` | No | Set to `1` to render web browser elements without the GPU. |
+| `LEDVW_DEBUG` | No | Set to `1` to show the video wall preview window. |
+
 ### Running the Server
+Run the web server from the `web/web-server` directory so that it finds `.env`:
 ```
 go run .
 ```
-The web server will run on port 5000
 
 Or build, then run it:
 ```

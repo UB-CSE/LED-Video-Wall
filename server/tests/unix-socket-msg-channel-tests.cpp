@@ -5,8 +5,10 @@
 
 #include "msg-channel.hpp"
 #include "unix-socket-msg-channel-tests.hpp"
+#include <atomic>
 #include <chrono>
 #include <filesystem>
+#include <thread>
 
 using namespace testing;
 using enum MessageChannel::Side;
@@ -209,11 +211,21 @@ TEST_F(UnixSocketMsgChannel, BigMessage) {
 
   std::vector<uint8_t> message(12345, 0xAB);
 
-  ASSERT_THAT(serverChannel->sendMessage(message), IsTrue());
+  std::atomic<bool> sendResult = false;
+  std::jthread sender(
+      [&] { sendResult = serverChannel->sendMessage(message); });
 
-  spin();
+  MessageChannel::ReceivedMessage result{.success = true, .message = {}};
+  auto start = std::chrono::steady_clock::now();
+  while ((std::chrono::steady_clock::now() - start) < MessageReceiveTimeout &&
+         result.message.empty()) {
+    clientChannel->process();
+    result = clientChannel->receiveMessage();
+  }
 
-  MessageChannel::ReceivedMessage result = receiveMessage(clientChannel);
+  sender.join();
+
+  ASSERT_THAT(sendResult.load(), IsTrue());
   ASSERT_THAT(result.success, IsTrue());
   ASSERT_THAT(result.message, ElementsAreArray(message));
 }
